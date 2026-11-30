@@ -2569,6 +2569,7 @@
 .meal-list { display: grid; gap: 12px; margin-bottom: 20px; }
 .meal-day { margin: 8px 0 0; font-size: 15px; color: var(--muted); text-transform: capitalize; }
 .meal-card { display: grid; grid-template-columns: 96px 1fr; gap: 12px; }
+.meal-card.no-photo { grid-template-columns: 1fr; }
 .meal-card img, .meal-preview { width: 96px; height: 96px; object-fit: cover; border-radius: var(--radius-nested); background: var(--line); }
 .meal-preview { width: 140px; height: 140px; margin-top: 8px; }
 .meal-card header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
@@ -3070,15 +3071,10 @@
 }
 
 /* ---- Versión móvil (iPhone): ajustes por vista y app instalada ---- */
-.field input[type="file"]::file-selector-button {
-  margin-right: 12px;
-  padding: 6px 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--color-ink);
-  color: var(--color-surface-alt);
-  font: inherit;
-  font-weight: 500;
+.photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 @media (max-width: 720px) {
   html {
@@ -3114,12 +3110,16 @@
     min-height: 40px;
   }
   /* Comidas: foto y tipo a ancho completo (el desplegable se cortaba) */
-  .meal-form .form-grid .field:has(#meal-photo),
+  .meal-form .form-grid .field:has(.photo-actions),
   .meal-form .form-grid .field:has(#meal-type) {
     grid-column: 1 / -1;
   }
   .meal-form select,
   .meal-form input {
+    min-height: 44px;
+  }
+  .photo-actions .btn-secondary {
+    flex: 1 1 140px;
     min-height: 44px;
   }
 }

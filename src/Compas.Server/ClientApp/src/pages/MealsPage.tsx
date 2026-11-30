@@ -127,7 +127,8 @@ function UploadCard({
   onCreated: () => void;
   onError: (msg: string | null) => void;
 }) {
-  const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = useState<{ base64: string; contentType: string; preview: string } | null>(null);
   const [date, setDate] = useState(defaultDate);
   const [time, setTime] = useState("");
@@ -135,7 +136,9 @@ function UploadCard({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function pick(file: File | undefined) {
+  async function pick(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = ""; // permite volver a elegir la misma foto
     onError(null);
     if (!file) return;
     try {
@@ -162,7 +165,8 @@ function UploadCard({
       setNote("");
       setTime("");
       setMealType("");
-      if (fileRef.current) fileRef.current.value = "";
+      if (cameraRef.current) cameraRef.current.value = "";
+      if (galleryRef.current) galleryRef.current.value = "";
       onCreated();
     } catch (err) {
       onError(errorText(err));
@@ -175,12 +179,23 @@ function UploadCard({
     <section className="card meal-form">
       <h3>Añadir comida</h3>
       <p className="connector-help">
-        Sube una foto del plato. La automatización de Claude la analiza y te propone los alimentos y las calorías; tú los revisas y confirmas.
+        Sube una foto del plato, descríbelo con texto o las dos cosas. La automatización de Claude estima los alimentos, las calorías y los macros
+        (proteínas, hidratos y grasas); tú los revisas y confirmas.
       </p>
       <div className="form-grid">
         <div className="field">
-          <label htmlFor="meal-photo">Foto</label>
-          <input id="meal-photo" ref={fileRef} type="file" accept="image/*" capture="environment" onChange={(e) => pick(e.target.files?.[0])} />
+          <label>Foto (opcional)</label>
+          <div className="photo-actions">
+            <button type="button" className="btn-secondary" onClick={() => cameraRef.current?.click()}>
+              Hacer foto
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => galleryRef.current?.click()}>
+              Elegir de la galería
+            </button>
+          </div>
+          {/* Con capture el móvil abre la cámara; sin él, la galería (y en iOS también la cámara o archivos). */}
+          <input ref={cameraRef} id="meal-photo-camera" type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.currentTarget)} />
+          <input ref={galleryRef} id="meal-photo-gallery" type="file" accept="image/*" hidden onChange={(e) => pick(e.currentTarget)} />
         </div>
         <div className="field">
           <label htmlFor="meal-date">Día</label>
@@ -203,13 +218,13 @@ function UploadCard({
         </div>
       </div>
       <div className="field">
-        <label htmlFor="meal-note">Nota para Claude (opcional)</label>
+        <label htmlFor="meal-note">{photo ? "Nota para Claude (opcional)" : "Qué has comido (o nota para Claude)"}</label>
         <textarea
           id="meal-note"
           rows={2}
           maxLength={500}
           value={note}
-          placeholder="Ej.: arroz de 80 g en crudo, con dos cucharadas de aceite"
+          placeholder={photo ? "Ej.: arroz de 80 g en crudo, con dos cucharadas de aceite" : "Ej.: 2 huevos revueltos, 2 rebanadas de pan integral y un café con leche"}
           onChange={(e) => setNote(e.target.value)}
         />
       </div>
@@ -341,8 +356,8 @@ function MealCard({ meal, onChanged, onError }: { meal: MealDto; onChanged: () =
   const canEdit = meal.status !== "Pending";
 
   return (
-    <article className="card meal-card">
-      {meal.hasPhoto ? <img src={mealsApi.photoUrl(meal.id)} alt={`Foto: ${title}`} loading="lazy" /> : <div className="meal-preview" aria-hidden />}
+    <article className={"card meal-card" + (meal.hasPhoto ? "" : " no-photo")}>
+      {meal.hasPhoto && <img src={mealsApi.photoUrl(meal.id)} alt={`Foto: ${title}`} loading="lazy" />}
       <div>
         <header>
           <h3>{title}</h3>

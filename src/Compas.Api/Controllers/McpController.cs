@@ -321,9 +321,10 @@ public class McpController : ControllerBase
                 ["properties"] = new JsonObject { ["id"] = new JsonObject { ["type"] = "integer" } }
             }),
         Tool("list_pending_meals",
-            "Comidas que el usuario ha subido con foto y esperan análisis (las más antiguas primero). Devuelve un bloque de texto con los datos "
-            + "(id, fecha, hora, tipo, nota del usuario) y, justo después, las fotos en el mismo orden. Analiza cada una y guarda la estimación "
-            + "con submit_meal_analysis.",
+            "Comidas que el usuario ha registrado, con foto, solo con una descripción en la nota, o con ambas, y esperan análisis (las más antiguas primero). "
+            + "Devuelve un bloque de texto con los datos (id, fecha, hora, tipo, nota del usuario) y, justo después, las fotos en el orden de photoOrder; "
+            + "las comidas con photoOrder nulo no tienen foto: estímalas solo a partir de la nota. Analiza cada una y guarda la estimación "
+            + "(calorías, proteínas, hidratos y grasas) con submit_meal_analysis.",
             new JsonObject
             {
                 ["type"] = "object",
