@@ -65,6 +65,21 @@ public class MealsController : ControllerBase
     public async Task<IActionResult> Delete(int id, CancellationToken ct) =>
         await _meals.DeleteAsync(id, ct) ? NoContent() : NotFound();
 
+    /// <summary>Objetivo calórico y de macros (automático, o manual si se fijó a mano).</summary>
+    [HttpGet("targets")]
+    public Task<NutritionTargetsDto> Targets(CancellationToken ct) => _meals.GetTargetsAsync(ct);
+
+    [HttpPut("targets")]
+    public async Task<ActionResult<NutritionTargetsDto>> SetTargets(MacroTargetsInput input, CancellationToken ct)
+    {
+        try { return await _meals.SetMacroTargetsAsync(input, ct); }
+        catch (ArgumentException ex) { return BadRequest(ex.Message); }
+    }
+
+    /// <summary>Restablece los macros automáticos.</summary>
+    [HttpDelete("targets")]
+    public Task<NutritionTargetsDto> ResetTargets(CancellationToken ct) => _meals.ResetMacroTargetsAsync(ct);
+
     [HttpGet("summary")]
     public async Task<ActionResult<NutritionSummaryDto>> Summary([FromQuery] string? from, [FromQuery] string? to, CancellationToken ct)
     {

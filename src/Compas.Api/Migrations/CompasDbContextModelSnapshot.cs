@@ -619,6 +619,12 @@ namespace Compas.Api.Migrations
                     b.Property<DateTime?>("BirthDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<double?>("CarbsTargetG")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("FatTargetG")
+                        .HasColumnType("REAL");
+
                     b.Property<double?>("HeightCm")
                         .HasColumnType("REAL");
 
@@ -633,6 +639,9 @@ namespace Compas.Api.Migrations
 
                     b.Property<DateTime?>("PhaseStartDate")
                         .HasColumnType("TEXT");
+
+                    b.Property<double?>("ProteinTargetG")
+                        .HasColumnType("REAL");
 
                     b.Property<string>("Sex")
                         .HasMaxLength(10)

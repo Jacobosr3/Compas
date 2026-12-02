@@ -6,11 +6,12 @@ import { ConfirmModal } from "../components/ConfirmModal";
 import { ConnectorCard } from "../components/ConnectorCard";
 import { NotificationsCard } from "../components/NotificationsCard";
 import { useApiData } from "../hooks/useApiData";
-import { profileApi } from "../api";
+import { mealsApi, profileApi } from "../api";
 import type {
   BodyMeasurementDto,
   ExerciseRuleDto,
   LiftGoalDto,
+  NutritionTargetsDto,
   NutritionPhase,
   TrainingSlotDto,
   UserProfileDto,
@@ -67,6 +68,7 @@ export function ProfilePage() {
             onSaved={overview.reload}
             onError={setError}
           />
+          <MacroTargetsCard profileKey={JSON.stringify([overview.data.profile, overview.data.measurements[0]])} onError={setError} />
           <MeasurementsCard measurements={overview.data.measurements} onChanged={overview.reload} onError={setError} />
           <LiftGoalsCard goals={overview.data.liftGoals} onChanged={overview.reload} onError={setError} />
           <SlotsCard slots={overview.data.trainingSlots} onChanged={overview.reload} onError={setError} />
@@ -219,6 +221,123 @@ function GoalCard({
         </button>
         {saved && <span className="connector-help">Guardado.</span>}
       </div>
+    </section>
+  );
+}
+
+// ---------------- Macros diarios (automáticos o manuales) ----------------
+
+const MACRO_FIELDS = [
+  { key: "proteinG", label: "Proteínas", auto: "autoProteinTargetG", current: "proteinTargetG", kcal: 4 },
+  { key: "carbsG", label: "Hidratos", auto: "autoCarbsTargetG", current: "carbsTargetG", kcal: 4 },
+  { key: "fatG", label: "Grasas", auto: "autoFatTargetG", current: "fatTargetG", kcal: 9 },
+] as const;
+
+type MacroKey = (typeof MACRO_FIELDS)[number]["key"];
+
+function MacroTargetsCard({ profileKey, onError }: { profileKey: string; onError: (message: string | null) => void }) {
+  // Se recarga cuando cambian el perfil o el último peso, porque de ellos sale el cálculo automático.
+  const targets = useApiData(() => mealsApi.targets(), [profileKey]);
+  const [values, setValues] = useState<Record<MacroKey, string>>({ proteinG: "", carbsG: "", fatG: "" });
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+
+  const fromDto = (t: NutritionTargetsDto) => ({
+    proteinG: str(t.proteinTargetG),
+    carbsG: str(t.carbsTargetG),
+    fatG: str(t.fatTargetG),
+  });
+
+  // Autocompletado: el formulario muestra siempre los gramos vigentes (automáticos o los fijados a mano).
+  useEffect(() => {
+    if (targets.data) setValues(fromDto(targets.data));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(targets.data)]);
+
+  const t = targets.data;
+  const manual = t?.macroSource === "manual";
+  const parsed = MACRO_FIELDS.map((f) => num(values[f.key]));
+  const valid = parsed.every((v) => v != null && v >= 0 && v <= 1500);
+  const dirty = t != null && JSON.stringify(values) !== JSON.stringify(fromDto(t));
+  const kcal = valid ? Math.round(parsed.reduce<number>((sum, v, i) => sum + (v ?? 0) * MACRO_FIELDS[i].kcal, 0)) : null;
+
+  async function run(action: () => Promise<NutritionTargetsDto>, message: string) {
+    setBusy(true);
+    setSaved(null);
+    onError(null);
+    try {
+      await action();
+      setSaved(message);
+      targets.reload();
+    } catch (err) {
+      onError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function save() {
+    const [proteinG, carbsG, fatG] = parsed as number[];
+    run(() => mealsApi.setTargets({ proteinG, carbsG, fatG }), "Guardado en modo manual.");
+  }
+
+  return (
+    <section className="card macro-card">
+      <h3>
+        Macros diarios
+        {t && (
+          <em className={"macro-source " + (manual ? "manual" : "auto")}>{manual ? "Manual" : "Automático"}</em>
+        )}
+      </h3>
+      {!t && targets.status === "loading" && <p className="connector-help">Calculando…</p>}
+      {t && (
+        <>
+          <p className="connector-help">
+            {manual
+              ? "Has fijado estos gramos a mano. No cambian aunque cambie tu peso o tu fase."
+              : "Se calculan solos con tu peso, tu fase y tu actividad. Si cambias algún valor y guardas, pasan a ser manuales."}
+          </p>
+          <div className="form-grid macro-grid">
+            {MACRO_FIELDS.map((f) => {
+              const auto = t[f.auto];
+              return (
+                <div className="field" key={f.key}>
+                  <label htmlFor={"mt-" + f.key}>{f.label} (g)</label>
+                  <input
+                    id={"mt-" + f.key}
+                    inputMode="decimal"
+                    value={values[f.key]}
+                    placeholder={auto != null ? String(auto) : "—"}
+                    onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                  />
+                  {manual && auto != null && <small className="macro-auto">Automático: {auto} g</small>}
+                </div>
+              );
+            })}
+          </div>
+          <p className="connector-help">
+            {kcal != null ? `Suman ${kcal} kcal` : "Rellena los tres valores (0 a 1500 g)."}
+            {kcal != null && t.targetCalories != null && ` · objetivo calórico ${t.targetCalories} kcal`}
+            {t.note && <><br />{t.note}</>}
+          </p>
+          <div className="actions-inline">
+            <button className="btn-primary" disabled={busy || !valid || !dirty} onClick={save}>
+              {busy ? "Guardando…" : "Guardar"}
+            </button>
+            {dirty && (
+              <button className="btn-ghost" disabled={busy} onClick={() => setValues(fromDto(t))}>
+                Descartar cambios
+              </button>
+            )}
+            {manual && (
+              <button className="btn-secondary" disabled={busy} onClick={() => run(() => mealsApi.resetTargets(), "Restablecidos los automáticos.")}>
+                Restablecer automáticos
+              </button>
+            )}
+            {saved && <span className="connector-help">{saved}</span>}
+          </div>
+        </>
+      )}
     </section>
   );
 }

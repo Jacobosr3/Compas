@@ -274,6 +274,7 @@ public class MealService
         var phase = p?.Phase ?? NutritionPhase.Maintenance;
         var weight = (await _db.BodyMeasurements.AsNoTracking().Where(m => m.WeightKg != null)
             .OrderByDescending(m => m.Date).Select(m => m.WeightKg).FirstOrDefaultAsync(ct));
+        var manual = p is { ProteinTargetG: { } mp, CarbsTargetG: { } mc, FatTargetG: { } mf } ? (mp, mc, mf) : ((double, double, double)?)null;
 
         var missing = new List<string>();
         if (p?.HeightCm is null) missing.Add("altura");
@@ -281,7 +282,12 @@ public class MealService
         if (p?.Sex is null) missing.Add("sexo");
         if (weight is null) missing.Add("peso (registra una medida)");
         if (missing.Count > 0)
-            return new NutritionTargetsDto(weight, null, null, null, phase.ToString(), "Faltan datos en el perfil: " + string.Join(", ", missing) + ".");
+        {
+            var noteMissing = "Faltan datos en el perfil: " + string.Join(", ", missing) + ".";
+            return manual is { } m0
+                ? new NutritionTargetsDto(weight, null, null, null, phase.ToString(), noteMissing, m0.Item1, m0.Item2, m0.Item3, "manual")
+                : new NutritionTargetsDto(weight, null, null, null, phase.ToString(), noteMissing);
+        }
 
         var birth = p!.BirthDate!.Value.Date;
         var age = today.Year - birth.Year;
@@ -291,7 +297,40 @@ public class MealService
         string? note = p.ActivityLevel is null ? "Sin nivel de actividad en el perfil: se asume sedentario (x1,2), así que el mantenimiento puede estar infravalorado." : null;
         var target = Math.Round(maintenance + PhaseDelta(phase));
         var (protein, carbs, fat) = MacroTargets(weight.Value, target, phase);
-        return new NutritionTargetsDto(weight, Math.Round(bmr), Math.Round(maintenance), target, phase.ToString(), note, protein, carbs, fat);
+        var (gp, gc, gf) = manual ?? (protein, carbs, fat);
+        return new NutritionTargetsDto(weight, Math.Round(bmr), Math.Round(maintenance), target, phase.ToString(), note,
+            gp, gc, gf, manual is null ? "auto" : "manual", protein, carbs, fat);
+    }
+
+    /// <summary>Objetivo calórico y de macros actual (automático o manual).</summary>
+    public Task<NutritionTargetsDto> GetTargetsAsync(CancellationToken ct) => TargetsAsync(DateTime.Today, ct);
+
+    /// <summary>Fija a mano los gramos objetivo de proteína, hidratos y grasa.</summary>
+    public async Task<NutritionTargetsDto> SetMacroTargetsAsync(MacroTargetsInput input, CancellationToken ct)
+    {
+        foreach (var (v, name) in new[] { (input.ProteinG, "proteinG"), (input.CarbsG, "carbsG"), (input.FatG, "fatG") })
+            if (double.IsNaN(v) || v < 0 || v > 1500) throw new ArgumentException($"'{name}' debe estar entre 0 y 1500 g.");
+        var p = await _db.UserProfiles.FirstOrDefaultAsync(ct);
+        if (p is null) { p = new UserProfile(); _db.UserProfiles.Add(p); }
+        p.ProteinTargetG = Math.Round(input.ProteinG);
+        p.CarbsTargetG = Math.Round(input.CarbsG);
+        p.FatTargetG = Math.Round(input.FatG);
+        p.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        return await GetTargetsAsync(ct);
+    }
+
+    /// <summary>Vuelve al cálculo automático de macros.</summary>
+    public async Task<NutritionTargetsDto> ResetMacroTargetsAsync(CancellationToken ct)
+    {
+        var p = await _db.UserProfiles.FirstOrDefaultAsync(ct);
+        if (p is not null && (p.ProteinTargetG ?? p.CarbsTargetG ?? p.FatTargetG) is not null)
+        {
+            p.ProteinTargetG = p.CarbsTargetG = p.FatTargetG = null;
+            p.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync(ct);
+        }
+        return await GetTargetsAsync(ct);
     }
 
     /// <summary>

@@ -33,6 +33,8 @@ import type {
   PushStatusDto,
   PushSubscribeInput,
   NutritionSummaryDto,
+  NutritionTargetsDto,
+  MacroTargetsInput,
 } from "./types";
 
 export const authApi = {
@@ -195,4 +197,10 @@ export const mealsApi = {
     const qs = params.toString();
     return api.get<NutritionSummaryDto>(`/api/meals/summary${qs ? `?${qs}` : ""}`);
   },
+  /** Objetivo calórico y de macros (automático o manual). */
+  targets: () => api.get<NutritionTargetsDto>("/api/meals/targets"),
+  /** Fija los gramos a mano (modo manual). */
+  setTargets: (dto: MacroTargetsInput) => api.put<NutritionTargetsDto>("/api/meals/targets", dto),
+  /** Vuelve a los macros automáticos. */
+  resetTargets: () => api.delete<NutritionTargetsDto>("/api/meals/targets"),
 };

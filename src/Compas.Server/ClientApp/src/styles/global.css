@@ -3225,3 +3225,10 @@
 .notif-info { margin: 10px 0 0; font-size: 13px; color: var(--color-ok); }
 .meal-macro-head b em { font-style: normal; font-weight: 400; color: var(--muted); }
 .meal-macro.over small { color: #fbbf24; }
+
+/* ---------- macros diarios en el perfil ---------- */
+.macro-source { font-style: normal; font-size: 12px; font-weight: 500; padding: 2px 10px; border-radius: var(--radius-badges); }
+.macro-source.auto { background: rgba(34, 211, 238, 0.14); color: #67e8f9; }
+.macro-source.manual { background: rgba(251, 191, 36, 0.16); color: #fbbf24; }
+.macro-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.macro-auto { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }

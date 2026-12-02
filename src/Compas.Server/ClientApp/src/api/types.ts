@@ -393,6 +393,18 @@ export interface NutritionTargetsDto {
   proteinTargetG: number | null;
   carbsTargetG: number | null;
   fatTargetG: number | null;
+  /** "manual" si los gramos se fijaron a mano en el perfil; si no, "auto". */
+  macroSource: "auto" | "manual";
+  /** Gramos calculados automáticamente (null si faltan datos del perfil). */
+  autoProteinTargetG: number | null;
+  autoCarbsTargetG: number | null;
+  autoFatTargetG: number | null;
+}
+
+export interface MacroTargetsInput {
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
 }
 
 export interface NutritionSummaryDto {

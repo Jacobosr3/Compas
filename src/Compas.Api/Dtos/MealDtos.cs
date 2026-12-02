@@ -34,7 +34,11 @@ public record NutritionDayDto(string Date, int Meals, double Calories, double Pr
 /// </summary>
 public record NutritionTargetsDto(
     double? WeightKg, double? Bmr, double? MaintenanceCalories, double? TargetCalories, string Phase, string? Note,
-    double? ProteinTargetG = null, double? CarbsTargetG = null, double? FatTargetG = null);
+    double? ProteinTargetG = null, double? CarbsTargetG = null, double? FatTargetG = null,
+    string MacroSource = "auto", double? AutoProteinTargetG = null, double? AutoCarbsTargetG = null, double? AutoFatTargetG = null);
+
+/// <summary>Gramos objetivo de macros fijados a mano (pasan a modo manual hasta que se restablezcan).</summary>
+public record MacroTargetsInput(double ProteinG, double CarbsG, double FatG);
 
 public record NutritionSummaryDto(
     string From, string To, List<NutritionDayDto> Days, double AverageCalories, int PendingMeals, int ProposedMeals,

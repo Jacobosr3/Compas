@@ -30,6 +30,11 @@ public class UserProfile : IUserOwned
     public DateTime? TargetDate { get; set; }
     public string? Notes { get; set; }
 
+    /// <summary>Gramos objetivo al día fijados a mano. Si están los tres, sustituyen al cálculo automático; null = automático.</summary>
+    public double? ProteinTargetG { get; set; }
+    public double? CarbsTargetG { get; set; }
+    public double? FatTargetG { get; set; }
+
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
