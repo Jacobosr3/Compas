@@ -77,7 +77,8 @@ public class PushService
         var devices = await _db.PushDevices.ToListAsync(ct);
         if (devices.Count == 0) return 0;
 
-        // aes128gcm (RFC 8291), el cifrado que exigen Apple (iPhone), Google y Mozilla.
+        // aes128gcm (RFC 8291), el cifrado que exigen Apple (iPhone), Google y Mozilla. Urgencia alta: con "normal" el
+        // iPhone puede retener el aviso mientras está bloqueado o ahorrando batería y entregarlo al abrir la app.
         using var vapid = new VapidAuthentication(_options.PublicKey, _options.PrivateKey) { Subject = _options.Subject };
         var client = new PushServiceClient(_http.CreateClient("push")) { DefaultAuthentication = vapid, AutoRetryAfter = false };
         var payload = JsonSerializer.Serialize(new
@@ -94,7 +95,7 @@ public class PushService
             var subscription = new PushSubscription { Endpoint = d.Endpoint };
             subscription.SetKey(PushEncryptionKeyName.P256DH, d.P256dh);
             subscription.SetKey(PushEncryptionKeyName.Auth, d.Auth);
-            var push = new PushMessage(payload) { TimeToLive = 24 * 3600, Topic = message.Tag, Urgency = PushMessageUrgency.Normal };
+            var push = new PushMessage(payload) { TimeToLive = 24 * 3600, Topic = message.Tag, Urgency = PushMessageUrgency.High };
             try
             {
                 await client.RequestPushMessageDeliveryAsync(subscription, push, ct);
