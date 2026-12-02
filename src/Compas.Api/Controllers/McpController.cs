@@ -28,13 +28,11 @@ public class McpController : ControllerBase
     private readonly MealService _meals;
     private readonly CurrentUser _currentUser;
     private readonly PushService _push;
-    private readonly ILogger<McpController> _log;
 
     public McpController(ApiTokenService tokens, WorkoutService workouts, ProfileService profile, MealService meals, CurrentUser currentUser,
-        PushService push, ILogger<McpController> log)
+        PushService push)
     {
         _push = push;
-        _log = log;
         _tokens = tokens;
         _workouts = workouts;
         _profile = profile;
@@ -87,9 +85,9 @@ public class McpController : ControllerBase
                                        + "(idempotente con source + externalId); con startTime también lo coloca en el calendario y en Google Calendar. "
                                        + "Las horas son siempre las locales del usuario (Europe/Madrid). "
                                        + "Comidas: list_pending_meals devuelve las fotos pendientes; estima alimentos, cantidades y calorías y guárdalo con "
-                                       + "submit_meal_analysis (solo propone: el usuario confirma en la app; Compás le avisa con una notificación). "
+                                       + "submit_meal_analysis (solo propone: el usuario confirma en la app). "
                                        + "get_nutrition_summary da los totales confirmados. send_notification manda un aviso al móvil del usuario: úsalo "
-                                       + "al terminar una automatización (p. ej. la organización semanal del domingo) con un resumen breve."
+                                       + "al terminar una automatización (p. ej. tras analizar comidas o la progresión semanal) con un resumen breve."
                 },
                 "ping" => new JsonObject(),
                 "tools/list" => new JsonObject { ["tools"] = Tools() },
@@ -375,9 +373,8 @@ public class McpController : ControllerBase
             }),
         Tool("send_notification",
             "Envía una notificación push a los dispositivos del usuario (la app de Compás instalada en el móvil o el navegador). "
-            + "Úsala al terminar una automatización para avisar de lo hecho, p. ej. tras organizar la semana: "
-            + "\"Semana lista: 4 entrenos y 12 tareas programadas\". Breve y en español; sin datos sensibles. "
-            + "No hace falta para las comidas analizadas: Compás ya avisa solo.",
+            + "Úsala al terminar una automatización para avisar de lo hecho, p. ej. \"Comidas registradas\" tras analizar comidas. "
+            + "Breve y en español; sin datos sensibles.",
             new JsonObject
             {
                 ["type"] = "object",
@@ -515,10 +512,7 @@ public class McpController : ControllerBase
                 case "submit_meal_analysis":
                 {
                     var input = args.Deserialize<MealAnalysisInput>(Json) ?? throw new ArgumentException("Argumentos no válidos.");
-                    var saved = await _meals.SubmitAnalysisAsync(input, ct);
-                    try { await _push.NotifyMealsReadyAsync(ct); }
-                    catch (Exception ex) { _log.LogWarning(ex, "No se pudo avisar de las comidas analizadas."); } // el análisis ya está guardado
-                    return ToolResult(JsonSerializer.Serialize(saved, Json));
+                    return ToolResult(JsonSerializer.Serialize(await _meals.SubmitAnalysisAsync(input, ct), Json));
                 }
                 case "send_notification":
                 {

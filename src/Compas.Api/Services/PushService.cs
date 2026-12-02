@@ -3,7 +3,6 @@ using System.Text.Json;
 using Compas.Api.Data;
 using Compas.Api.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Lib.Net.Http.WebPush;
 using Lib.Net.Http.WebPush.Authentication;
@@ -17,24 +16,19 @@ public record PushNotification(string Title, string Body, string? Url = null, st
 public class PushService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    /// <summary>Tras avisar de comidas analizadas, no se vuelve a avisar en este tiempo (Claude suele analizar varias seguidas).</summary>
-    private static readonly TimeSpan MealsCooldown = TimeSpan.FromMinutes(5);
-
     private readonly CompasDbContext _db;
     private readonly CurrentUser _user;
     private readonly PushOptions _options;
-    private readonly IMemoryCache _cache;
     private readonly ILogger<PushService> _log;
     private readonly IHttpClientFactory _http;
 
-    public PushService(CompasDbContext db, CurrentUser user, IOptions<PushOptions> options, IMemoryCache cache, ILogger<PushService> log,
+    public PushService(CompasDbContext db, CurrentUser user, IOptions<PushOptions> options, ILogger<PushService> log,
         IHttpClientFactory http)
     {
         _http = http;
         _db = db;
         _user = user;
         _options = options.Value;
-        _cache = cache;
         _log = log;
     }
 
@@ -118,21 +112,5 @@ public class PushService
         }
         await _db.SaveChangesAsync(ct);
         return sent;
-    }
-
-    /// <summary>Aviso de comidas analizadas por Claude, como mucho uno cada <see cref="MealsCooldown"/> por usuario.</summary>
-    public async Task NotifyMealsReadyAsync(CancellationToken ct)
-    {
-        if (!Configured) return;
-        var key = $"push:meals:{_user.UserId}";
-        if (_cache.TryGetValue(key, out _)) return;
-        _cache.Set(key, true, MealsCooldown);
-
-        var proposed = await _db.MealLogs.CountAsync(m => m.Status == MealStatus.Proposed, ct);
-        if (proposed == 0) return;
-        var body = proposed == 1
-            ? "Claude ha analizado una comida. Toca para revisarla y confirmarla."
-            : $"Tienes {proposed} comidas analizadas por Claude. Toca para revisarlas y confirmarlas.";
-        await SendAsync(new PushNotification("🍽️ Comidas listas para revisar", body, "/comidas", "meals-review"), ct);
     }
 }

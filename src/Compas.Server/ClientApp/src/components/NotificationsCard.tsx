@@ -101,7 +101,7 @@ export function NotificationsCard() {
         Notificaciones
         {local === "on" && <span className="notif-on">● Activadas en este dispositivo</span>}
       </h3>
-      <p className="connector-help">Compás te avisa cuando Claude ha analizado tus comidas y están listas para revisar, y cuando termina de organizar tu semana.</p>
+      <p className="connector-help">Compás te avisa cuando terminan las automatizaciones de Claude: comidas registradas y listas para revisar, y la progresión semanal de tus entrenos.</p>
 
       {status.status === "loading" && <p className="connector-help">Comprobando…</p>}
 
