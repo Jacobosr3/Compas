@@ -75,6 +75,8 @@ export function MealsPage() {
       {meals.status === "error" && <ConnectionBanner message={meals.error || ""} />}
       {error && <p className="connector-error">{error}</p>}
 
+      <UploadCard key={day} defaultDate={day} maxDate={today} onCreated={reload} onError={setError} />
+
       <DayHero
         day={day}
         today={today}
@@ -100,10 +102,7 @@ export function MealsPage() {
         ))}
       </div>
 
-      <div className="meal-grid">
-        <UploadCard key={day} defaultDate={day} maxDate={today} onCreated={reload} onError={setError} />
-        <SummaryCard summary={summary.data} status={summary.status} />
-      </div>
+      <SummaryCard summary={summary.data} status={summary.status} />
     </main>
   );
 }

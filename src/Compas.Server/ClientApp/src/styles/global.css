@@ -3131,6 +3131,7 @@
 }
 
 /* ---- Comidas: vista diaria (globo del día con flechas y macros) ---- */
+.meal-form { margin-bottom: 16px; }
 .meal-hero { margin-bottom: 16px; display: grid; gap: 16px; }
 .meal-hero-nav { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; }
 .meal-hero-arrow {
