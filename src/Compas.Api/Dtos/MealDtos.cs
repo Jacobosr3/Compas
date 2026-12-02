@@ -22,6 +22,9 @@ public record MealAnalysisInput(int Id, List<MealItemInput> Items, string? MealT
 /// <summary>Confirmación del usuario; si vienen alimentos, sustituyen a los propuestos.</summary>
 public record MealConfirmInput(List<MealItemInput>? Items, string? MealType, string? Date, string? Time, string? Note);
 
+/// <summary>Cambia la descripción (nota) de una comida ya creada. Con <c>Reanalyze</c>, además vuelve a "Pending" para que Claude la estime de nuevo con la nota nueva.</summary>
+public record MealNoteInput(string? Note, bool Reanalyze = false);
+
 public record NutritionDayDto(string Date, int Meals, double Calories, double ProteinG, double CarbsG, double FatG);
 
 /// <summary>Gasto y objetivo calórico estimados con Mifflin-St Jeor; Note explica lo que falta si no se pudo calcular.</summary>

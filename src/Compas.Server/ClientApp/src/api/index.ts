@@ -175,6 +175,7 @@ export const mealsApi = {
   create: (dto: MealCreateInput) => api.post<MealDto>("/api/meals", dto),
   confirm: (id: number, dto: MealConfirmInput) => api.put<MealDto>(`/api/meals/${id}/confirm`, dto),
   reanalyze: (id: number) => api.post<MealDto>(`/api/meals/${id}/reanalyze`),
+  updateNote: (id: number, note: string, reanalyze = false) => api.put<MealDto>(`/api/meals/${id}/note`, { note, reanalyze }),
   remove: (id: number) => api.delete<void>(`/api/meals/${id}`),
   photoUrl: (id: number) => `/api/meals/${id}/photo`,
   summary: (from?: string, to?: string) => {

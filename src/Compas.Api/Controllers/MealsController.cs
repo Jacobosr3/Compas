@@ -47,6 +47,13 @@ public class MealsController : ControllerBase
         catch (ArgumentException ex) { return BadRequest(ex.Message); }
     }
 
+    [HttpPut("{id:int}/note")]
+    public async Task<ActionResult<MealDto>> UpdateNote(int id, MealNoteInput input, CancellationToken ct)
+    {
+        try { return await _meals.UpdateNoteAsync(id, input, ct) is { } dto ? dto : NotFound(); }
+        catch (ArgumentException ex) { return BadRequest(ex.Message); }
+    }
+
     [HttpPost("{id:int}/reanalyze")]
     public async Task<ActionResult<MealDto>> Reanalyze(int id, CancellationToken ct)
     {

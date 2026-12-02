@@ -196,6 +196,32 @@ public class MealService
         return ToDto(m, m.Photo is not null);
     }
 
+    /// <summary>Edita la descripción de la comida sin tocar su estado; con <paramref name="reanalyze"/> la deja pendiente para que Claude la vuelva a estimar.</summary>
+    public async Task<MealDto?> UpdateNoteAsync(int id, MealNoteInput input, CancellationToken ct)
+    {
+        var m = await _db.MealLogs.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (m is null) return null;
+        var note = input.Note?.Trim() ?? "";
+        if (note.Length > 500) throw new ArgumentException("La nota es demasiado larga (máximo 500).");
+        var hasPhoto = m.Photo is not null;
+        if (note.Length == 0 && !hasPhoto) throw new ArgumentException("Una comida sin foto necesita una descripción.");
+        m.Note = note.Length == 0 ? null : note;
+        if (input.Reanalyze) ResetAnalysis(m);
+        m.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        return ToDto(m, hasPhoto);
+    }
+
+    private static void ResetAnalysis(MealLog m)
+    {
+        m.Status = MealStatus.Pending;
+        m.ItemsJson = "[]";
+        m.TotalCalories = 0;
+        m.ProteinG = m.CarbsG = m.FatG = null;
+        m.AnalysisNotes = null;
+        m.AnalyzedAt = m.ConfirmedAt = null;
+    }
+
     /// <summary>Vuelve a poner la comida en "Pending" para que Claude la analice de nuevo (borra la propuesta o la confirmación).</summary>
     public async Task<MealDto?> ReanalyzeAsync(int id, CancellationToken ct)
     {

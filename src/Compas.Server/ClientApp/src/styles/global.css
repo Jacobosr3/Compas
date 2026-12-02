@@ -3192,3 +3192,28 @@
   .meal-macro-head b { font-size: 18px; }
   .meal-hero-today { margin-left: 0; }
 }
+
+/* ---- Comidas: dictado por voz y edición de la descripción ---- */
+.note-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.note-label-row label { margin: 0; }
+.voice-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 36px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--color-canvas); color: var(--text);
+  font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+  transition: border-color 0.15s, background 0.15s;
+}
+.voice-btn:hover { border-color: var(--color-ink); }
+.voice-btn.listening { border-color: var(--color-ember); color: #fff; background: rgba(255, 90, 95, 0.18); }
+.voice-btn.listening svg { color: var(--color-ember); animation: voice-pulse 1.1s ease-in-out infinite; }
+@keyframes voice-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.55; transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .voice-btn.listening svg { animation: none; } }
+.meal-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
+.meal-note small { flex: 1 1 200px; }
+.meal-note-btn { padding: 4px 8px; min-height: 0; font-size: 13px; }
+.meal-note-edit { margin-top: 8px; }
+.meal-note-edit textarea { width: 100%; }
+@media (max-width: 720px) {
+  .voice-btn { min-height: 40px; }
+  .meal-note-edit textarea, .meal-form textarea { font-size: 16px; }
+}

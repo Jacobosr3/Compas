@@ -3,6 +3,7 @@ import { Topbar } from "../components/Topbar";
 import { ProfileTabs } from "../components/ProfileTabs";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { VoiceButton } from "../components/VoiceButton";
 import { useApiData } from "../hooks/useApiData";
 import { mealsApi } from "../api";
 import type { MealDto, MealItemDto, MealType, NutritionSummaryDto } from "../api/types";
@@ -302,7 +303,10 @@ function UploadCard({
         </div>
       </div>
       <div className="field">
-        <label htmlFor="meal-note">{photo ? "Nota para Claude (opcional)" : "Qué has comido (o nota para Claude)"}</label>
+        <div className="note-label-row">
+          <label htmlFor="meal-note">{photo ? "Nota para Claude (opcional)" : "Qué has comido (o nota para Claude)"}</label>
+          <VoiceButton value={note} onChange={(t) => setNote(t.slice(0, 500))} onError={onError} />
+        </div>
         <textarea
           id="meal-note"
           rows={2}
@@ -398,10 +402,34 @@ function MealCard({ meal, onChanged, onError }: { meal: MealDto; onChanged: () =
   const [items, setItems] = useState<EditItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [editingNote, setEditingNote] = useState(false);
+  const [noteDraft, setNoteDraft] = useState("");
 
   function startEdit() {
     setItems(meal.items.length > 0 ? meal.items.map(toEdit) : [{ name: "", quantity: "", calories: "", proteinG: "", carbsG: "", fatG: "" }]);
     setEditing(true);
+  }
+
+  function startNoteEdit() {
+    setNoteDraft(meal.note ?? "");
+    setEditingNote(true);
+  }
+
+  const noteUnchanged = noteDraft.trim() === (meal.note ?? "");
+  const noteInvalid = !meal.hasPhoto && noteDraft.trim() === "";
+
+  async function saveNote(reanalyze: boolean) {
+    onError(null);
+    setBusy(true);
+    try {
+      await mealsApi.updateNote(meal.id, noteDraft.trim(), reanalyze);
+      setEditingNote(false);
+      onChanged();
+    } catch (err) {
+      onError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
   }
 
   function setItem(i: number, patch: Partial<EditItem>) {
@@ -447,7 +475,42 @@ function MealCard({ meal, onChanged, onError }: { meal: MealDto; onChanged: () =
           <h3>{title}</h3>
           <span className={"meal-badge " + meal.status.toLowerCase()}>{STATUS_LABEL[meal.status]}</span>
         </header>
-        {meal.note && <small>Tu nota: {meal.note}</small>}
+        {editingNote ? (
+          <div className="meal-note-edit field">
+            <div className="note-label-row">
+              <label htmlFor={`meal-note-${meal.id}`}>Descripción</label>
+              <VoiceButton value={noteDraft} onChange={(t) => setNoteDraft(t.slice(0, 500))} onError={onError} />
+            </div>
+            <textarea
+              id={`meal-note-${meal.id}`}
+              rows={3}
+              maxLength={500}
+              value={noteDraft}
+              placeholder="Ej.: 2 huevos revueltos, 2 rebanadas de pan integral y un café con leche"
+              onChange={(e) => setNoteDraft(e.target.value)}
+            />
+            <div className="actions-inline" style={{ marginTop: 8 }}>
+              <button className="btn-primary" onClick={() => saveNote(false)} disabled={busy || noteUnchanged || noteInvalid}>
+                {busy ? "Guardando…" : "Guardar"}
+              </button>
+              {meal.status !== "Pending" && (
+                <button className="btn-secondary" onClick={() => saveNote(true)} disabled={busy || noteInvalid}>
+                  Guardar y que Claude la vuelva a estimar
+                </button>
+              )}
+              <button className="btn-ghost" onClick={() => setEditingNote(false)} disabled={busy}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="meal-note">
+            {meal.note ? <small>Tu descripción: {meal.note}</small> : <small>Sin descripción</small>}
+            <button className="btn-ghost meal-note-btn" onClick={startNoteEdit} disabled={busy}>
+              {meal.note ? "Editar descripción" : "Añadir descripción"}
+            </button>
+          </div>
+        )}
 
         {meal.status === "Pending" && <p className="connector-help">Claude la analizará en su próxima ejecución.</p>}
 
