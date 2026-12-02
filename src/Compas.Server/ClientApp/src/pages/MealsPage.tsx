@@ -47,14 +47,16 @@ async function shrinkImage(file: File): Promise<{ base64: string; contentType: s
   return { base64: dataUrl.slice(dataUrl.indexOf(",") + 1), contentType: "image/jpeg", preview: dataUrl };
 }
 
+function shiftDay(date: string, delta: number): string {
+  const d = new Date(date + "T00:00:00");
+  d.setDate(d.getDate() + delta);
+  return toDateInputValue(d);
+}
+
 export function MealsPage() {
   const today = toDateInputValue(new Date());
-  const from = (() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 14);
-    return toDateInputValue(d);
-  })();
-  const meals = useApiData(() => mealsApi.list(from), [from]);
+  const [day, setDay] = useState(today);
+  const meals = useApiData(() => mealsApi.list(day, day), [day]);
   const summary = useApiData(() => mealsApi.summary(), []);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,13 +65,7 @@ export function MealsPage() {
     summary.reload();
   }
 
-  // Agrupa por día manteniendo el orden (la API devuelve lo más reciente primero).
-  const days: { date: string; meals: MealDto[] }[] = [];
-  for (const m of meals.data ?? []) {
-    const last = days[days.length - 1];
-    if (last && last.date === m.date) last.meals.push(m);
-    else days.push({ date: m.date, meals: [m] });
-  }
+  const dayMeals = (meals.data ?? []).filter((m) => m.date === day);
 
   return (
     <main className="main">
@@ -79,51 +75,140 @@ export function MealsPage() {
       {meals.status === "error" && <ConnectionBanner message={meals.error || ""} />}
       {error && <p className="connector-error">{error}</p>}
 
-      <div className="meal-grid">
-        <UploadCard defaultDate={today} onCreated={reload} onError={setError} />
-        <SummaryCard summary={summary.data} status={summary.status} />
-      </div>
-
-      {meals.status === "loading" && (
-        <div className="empty-state">
-          <p>Cargando comidas…</p>
-        </div>
-      )}
-
-      {meals.status === "ok" && days.length === 0 && (
-        <div className="empty-state">
-          <p>Todavía no hay comidas. Sube una foto y Claude estimará los alimentos y las calorías.</p>
-        </div>
-      )}
+      <DayHero
+        day={day}
+        today={today}
+        meals={dayMeals}
+        loading={meals.status === "loading"}
+        targetCalories={summary.data?.targets.targetCalories ?? null}
+        onChange={setDay}
+      />
 
       <div className="meal-list">
-        {days.map((day) => {
-          const confirmed = day.meals.filter((m) => m.status === "Confirmed");
-          const total = confirmed.reduce((acc, m) => acc + m.totalCalories, 0);
-          return (
-            <section key={day.date} className="meal-list">
-              <h2 className="meal-day">
-                {fmtDay(day.date)}
-                {day.date === today ? " · hoy" : ""}
-                {confirmed.length > 0 ? ` · ${Math.round(total)} kcal confirmadas` : ""}
-              </h2>
-              {day.meals.map((m) => (
-                <MealCard key={m.id} meal={m} onChanged={reload} onError={setError} />
-              ))}
-            </section>
-          );
-        })}
+        {meals.status === "loading" && dayMeals.length === 0 && (
+          <div className="empty-state">
+            <p>Cargando comidas…</p>
+          </div>
+        )}
+        {meals.status === "ok" && dayMeals.length === 0 && (
+          <div className="empty-state">
+            <p>{day === today ? "Hoy todavía no has registrado comidas." : "No hay comidas registradas este día."}</p>
+          </div>
+        )}
+        {dayMeals.map((m) => (
+          <MealCard key={m.id} meal={m} onChanged={reload} onError={setError} />
+        ))}
+      </div>
+
+      <div className="meal-grid">
+        <UploadCard key={day} defaultDate={day} maxDate={today} onCreated={reload} onError={setError} />
+        <SummaryCard summary={summary.data} status={summary.status} />
       </div>
     </main>
   );
 }
 
+const sum = (meals: MealDto[], pick: (m: MealDto) => number | null | undefined) => meals.reduce((acc, m) => acc + (pick(m) ?? 0), 0);
+
+/** Globo del día: calorías confirmadas frente al objetivo, macros y flechas para cambiar de día. */
+function DayHero({
+  day,
+  today,
+  meals,
+  loading,
+  targetCalories,
+  onChange,
+}: {
+  day: string;
+  today: string;
+  meals: MealDto[];
+  loading: boolean;
+  targetCalories: number | null;
+  onChange: (day: string) => void;
+}) {
+  const confirmed = meals.filter((m) => m.status === "Confirmed");
+  const proposed = meals.filter((m) => m.status === "Proposed");
+  const pending = meals.filter((m) => m.status === "Pending").length;
+  const kcal = Math.round(sum(confirmed, (m) => m.totalCalories));
+  const proposedKcal = Math.round(sum(proposed, (m) => m.totalCalories));
+  const p = sum(confirmed, (m) => m.proteinG);
+  const h = sum(confirmed, (m) => m.carbsG);
+  const g = sum(confirmed, (m) => m.fatG);
+  const macroKcal = p * 4 + h * 4 + g * 9;
+  const pct = targetCalories ? Math.min(1, kcal / targetCalories) : 0;
+  const isToday = day === today;
+  const label = fmtDay(day);
+
+  const macros = [
+    { key: "p", name: "Proteínas", grams: p, kcal: p * 4 },
+    { key: "h", name: "Hidratos", grams: h, kcal: h * 4 },
+    { key: "g", name: "Grasas", grams: g, kcal: g * 9 },
+  ];
+
+  return (
+    <section className="card meal-hero" aria-live="polite">
+      <div className="meal-hero-nav">
+        <button className="meal-hero-arrow" onClick={() => onChange(shiftDay(day, -1))} aria-label="Día anterior">
+          ‹
+        </button>
+        <div className="meal-hero-date">
+          <strong>{isToday ? "Hoy" : label.charAt(0).toUpperCase() + label.slice(1)}</strong>
+          <small>{isToday ? label : day === shiftDay(today, -1) ? "Ayer" : ""}</small>
+        </div>
+        <button className="meal-hero-arrow" onClick={() => onChange(shiftDay(day, 1))} disabled={isToday} aria-label="Día siguiente">
+          ›
+        </button>
+      </div>
+
+      <div className="meal-hero-body">
+        <div className="meal-globe" style={{ ["--pct" as string]: `${pct * 360}deg` }}>
+          <div className="meal-globe-inner">
+            <b>{loading ? "…" : kcal}</b>
+            <small>kcal</small>
+            {targetCalories != null && <span>de {Math.round(targetCalories)}</span>}
+          </div>
+        </div>
+
+        <div className="meal-macros">
+          {macros.map((mc) => (
+            <div key={mc.key} className={"meal-macro " + mc.key}>
+              <div className="meal-macro-head">
+                <span>{mc.name}</span>
+                <b>{Math.round(mc.grams)} g</b>
+              </div>
+              <div className="meal-macro-bar">
+                <i style={{ width: macroKcal > 0 ? `${(mc.kcal / macroKcal) * 100}%` : "0%" }} />
+              </div>
+              <small>{macroKcal > 0 ? `${Math.round((mc.kcal / macroKcal) * 100)}% de las kcal` : "—"}</small>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <p className="meal-hero-foot">
+        {meals.length === 0
+          ? "Sin comidas este día"
+          : `${meals.length} ${meals.length === 1 ? "comida" : "comidas"} · ${confirmed.length} confirmadas`}
+        {proposed.length > 0 && ` · ${proposedKcal} kcal por revisar`}
+        {pending > 0 && ` · ${pending} esperando a Claude`}
+        {!isToday && (
+          <button className="btn-ghost meal-hero-today" onClick={() => onChange(today)}>
+            Ir a hoy
+          </button>
+        )}
+      </p>
+    </section>
+  );
+}
+
 function UploadCard({
   defaultDate,
+  maxDate,
   onCreated,
   onError,
 }: {
   defaultDate: string;
+  maxDate: string;
   onCreated: () => void;
   onError: (msg: string | null) => void;
 }) {
@@ -199,7 +284,7 @@ function UploadCard({
         </div>
         <div className="field">
           <label htmlFor="meal-date">Día</label>
-          <input id="meal-date" type="date" value={date} max={defaultDate} onChange={(e) => setDate(e.target.value)} />
+          <input id="meal-date" type="date" value={date} max={maxDate} onChange={(e) => setDate(e.target.value)} />
         </div>
         <div className="field">
           <label htmlFor="meal-time">Hora (opcional)</label>
