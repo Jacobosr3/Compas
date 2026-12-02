@@ -33,6 +33,7 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<TrainingSlot> TrainingSlots => Set<TrainingSlot>();
     public DbSet<ExerciseRule> ExerciseRules => Set<ExerciseRule>();
     public DbSet<MealLog> MealLogs => Set<MealLog>();
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
 
     /// <summary>Claves de Data Protection (ver Program.cs): no pertenecen a ningún usuario.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -59,6 +60,17 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<ExerciseRule>().HasQueryFilter(x => x.UserId == CurrentUserId);
 
         modelBuilder.Entity<MealLog>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<PushDevice>().HasQueryFilter(x => x.UserId == CurrentUserId);
+
+        modelBuilder.Entity<PushDevice>(e =>
+        {
+            e.HasIndex(d => d.Endpoint).IsUnique();
+            e.HasIndex(d => d.UserId);
+            e.Property(d => d.Endpoint).IsRequired().HasMaxLength(1000);
+            e.Property(d => d.P256dh).IsRequired().HasMaxLength(200);
+            e.Property(d => d.Auth).IsRequired().HasMaxLength(100);
+            e.Property(d => d.Label).HasMaxLength(100);
+        });
 
         modelBuilder.Entity<MealLog>(e =>
         {

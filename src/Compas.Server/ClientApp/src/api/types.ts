@@ -400,3 +400,15 @@ export interface NutritionSummaryDto {
   proposedMeals: number;
   targets: NutritionTargetsDto;
 }
+
+export interface PushStatusDto {
+  configured: boolean;
+  publicKey: string | null;
+  devices: number;
+}
+
+export interface PushSubscribeInput {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  label?: string | null;
+}

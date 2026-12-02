@@ -30,6 +30,8 @@ import type {
   MealDto,
   MealCreateInput,
   MealConfirmInput,
+  PushStatusDto,
+  PushSubscribeInput,
   NutritionSummaryDto,
 } from "./types";
 
@@ -147,6 +149,14 @@ export const tokensApi = {
   /** Token de captura rápida (atajo del móvil): solo permite subir comidas con foto. */
   createQuick: (name: string) => api.post<CreatedApiTokenDto>("/api/tokens", { name, kind: "quick" }),
   revoke: (id: number) => api.delete<void>(`/api/tokens/${id}`),
+};
+
+/** Notificaciones push: estado del servidor, alta/baja de este dispositivo y aviso de prueba. */
+export const pushApi = {
+  status: () => api.get<PushStatusDto>("/api/push"),
+  subscribe: (dto: PushSubscribeInput) => api.post<void>("/api/push/subscribe", dto),
+  unsubscribe: (endpoint: string) => api.post<void>("/api/push/unsubscribe", { endpoint }),
+  test: () => api.post<{ sent: number }>("/api/push/test"),
 };
 
 /** Perfil, medidas corporales y objetivos de fuerza (los lee la automatización de Claude para programar los pesos). */

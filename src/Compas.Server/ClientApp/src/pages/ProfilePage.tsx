@@ -4,6 +4,7 @@ import { ProfileTabs } from "../components/ProfileTabs";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ConnectorCard } from "../components/ConnectorCard";
+import { NotificationsCard } from "../components/NotificationsCard";
 import { useApiData } from "../hooks/useApiData";
 import { profileApi } from "../api";
 import type {
@@ -73,6 +74,7 @@ export function ProfilePage() {
         </div>
       )}
 
+      <NotificationsCard />
       <ConnectorCard />
     </main>
   );

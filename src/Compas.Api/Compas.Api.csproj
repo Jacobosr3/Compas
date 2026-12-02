@@ -13,6 +13,7 @@
   </PropertyGroup>
 
 	<ItemGroup>
+		<PackageReference Include="Lib.Net.Http.WebPush" Version="3.3.1" />
 		<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.0" />
 		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
 		<!-- Las claves de Data Protection (cookie de sesión y tokens de Google cifrados) se guardan en la BD para que

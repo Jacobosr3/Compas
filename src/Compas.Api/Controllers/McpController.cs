@@ -27,9 +27,14 @@ public class McpController : ControllerBase
     private readonly ProfileService _profile;
     private readonly MealService _meals;
     private readonly CurrentUser _currentUser;
+    private readonly PushService _push;
+    private readonly ILogger<McpController> _log;
 
-    public McpController(ApiTokenService tokens, WorkoutService workouts, ProfileService profile, MealService meals, CurrentUser currentUser)
+    public McpController(ApiTokenService tokens, WorkoutService workouts, ProfileService profile, MealService meals, CurrentUser currentUser,
+        PushService push, ILogger<McpController> log)
     {
+        _push = push;
+        _log = log;
         _tokens = tokens;
         _workouts = workouts;
         _profile = profile;
@@ -82,7 +87,9 @@ public class McpController : ControllerBase
                                        + "(idempotente con source + externalId); con startTime también lo coloca en el calendario y en Google Calendar. "
                                        + "Las horas son siempre las locales del usuario (Europe/Madrid). "
                                        + "Comidas: list_pending_meals devuelve las fotos pendientes; estima alimentos, cantidades y calorías y guárdalo con "
-                                       + "submit_meal_analysis (solo propone: el usuario confirma en la app). get_nutrition_summary da los totales confirmados."
+                                       + "submit_meal_analysis (solo propone: el usuario confirma en la app; Compás le avisa con una notificación). "
+                                       + "get_nutrition_summary da los totales confirmados. send_notification manda un aviso al móvil del usuario: úsalo "
+                                       + "al terminar una automatización (p. ej. la organización semanal del domingo) con un resumen breve."
                 },
                 "ping" => new JsonObject(),
                 "tools/list" => new JsonObject { ["tools"] = Tools() },
@@ -366,6 +373,27 @@ public class McpController : ControllerBase
                     }
                 }
             }),
+        Tool("send_notification",
+            "Envía una notificación push a los dispositivos del usuario (la app de Compás instalada en el móvil o el navegador). "
+            + "Úsala al terminar una automatización para avisar de lo hecho, p. ej. tras organizar la semana: "
+            + "\"Semana lista: 4 entrenos y 12 tareas programadas\". Breve y en español; sin datos sensibles. "
+            + "No hace falta para las comidas analizadas: Compás ya avisa solo.",
+            new JsonObject
+            {
+                ["type"] = "object",
+                ["required"] = new JsonArray("title", "body"),
+                ["properties"] = new JsonObject
+                {
+                    ["title"] = new JsonObject { ["type"] = "string", ["description"] = "Título corto (máx. 80 caracteres), p. ej. \"📅 Semana organizada\"." },
+                    ["body"] = new JsonObject { ["type"] = "string", ["description"] = "Texto del aviso (máx. 300 caracteres)." },
+                    ["url"] = new JsonObject
+                    {
+                        ["type"] = "string",
+                        ["enum"] = new JsonArray("/", "/agenda", "/proyectos", "/bandeja", "/comidas", "/perfil"),
+                        ["description"] = "Pantalla de Compás que se abre al tocar el aviso (por defecto, Hoy: \"/\")."
+                    }
+                }
+            }),
         Tool("get_nutrition_summary",
             "Calorías y macros de las comidas CONFIRMADAS por día entre dos fechas, la media diaria, cuántas comidas esperan análisis o confirmación, "
             + "y el mantenimiento y objetivo calórico estimados (Mifflin-St Jeor con el perfil, el último peso y la fase: volumen +300 kcal, "
@@ -487,7 +515,25 @@ public class McpController : ControllerBase
                 case "submit_meal_analysis":
                 {
                     var input = args.Deserialize<MealAnalysisInput>(Json) ?? throw new ArgumentException("Argumentos no válidos.");
-                    return ToolResult(JsonSerializer.Serialize(await _meals.SubmitAnalysisAsync(input, ct), Json));
+                    var saved = await _meals.SubmitAnalysisAsync(input, ct);
+                    try { await _push.NotifyMealsReadyAsync(ct); }
+                    catch (Exception ex) { _log.LogWarning(ex, "No se pudo avisar de las comidas analizadas."); } // el análisis ya está guardado
+                    return ToolResult(JsonSerializer.Serialize(saved, Json));
+                }
+                case "send_notification":
+                {
+                    var title = args["title"]?.GetValue<string>()?.Trim() ?? "";
+                    var body = args["body"]?.GetValue<string>()?.Trim() ?? "";
+                    var url = args["url"]?.GetValue<string>() ?? "/";
+                    if (title.Length == 0 || body.Length == 0) throw new ArgumentException("Faltan 'title' y 'body'.");
+                    if (title.Length > 80 || body.Length > 300) throw new ArgumentException("Demasiado largo: 'title' máx. 80 caracteres y 'body' máx. 300.");
+                    if (url is not ("/" or "/agenda" or "/proyectos" or "/bandeja" or "/comidas" or "/perfil")) url = "/";
+                    if (!_push.Configured) return ToolResult("Las notificaciones no están configuradas en el servidor.", isError: true);
+                    var sent = await _push.SendAsync(new PushNotification(title, body, url), ct);
+                    if (sent > 0) return ToolResult($"Notificación enviada a {sent} dispositivo(s).");
+                    return await _push.CountDevicesAsync(ct) > 0
+                        ? ToolResult("No se pudo entregar la notificación (el servicio de push no respondió). Inténtalo más tarde.", isError: true)
+                        : ToolResult("El usuario no tiene ningún dispositivo con las notificaciones activadas (se activan en Compás → Perfil).", isError: true);
                 }
                 case "get_nutrition_summary":
                 {

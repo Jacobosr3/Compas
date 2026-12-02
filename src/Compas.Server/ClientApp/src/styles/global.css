@@ -3217,3 +3217,8 @@
   .voice-btn { min-height: 40px; }
   .meal-note-edit textarea, .meal-form textarea { font-size: 16px; }
 }
+
+/* ---- Perfil: notificaciones push ---- */
+.notif-card { margin-bottom: 16px; }
+.notif-on { color: var(--color-ok) !important; font-size: 12px; }
+.notif-info { margin: 10px 0 0; font-size: 13px; color: var(--color-ok); }

@@ -58,7 +58,11 @@ builder.Services.AddScoped<ProjectStatusService>();
 builder.Services.AddScoped<WorkoutService>();
 builder.Services.AddScoped<ProfileService>();
 builder.Services.AddScoped<MealService>();
-builder.Services.AddScoped<ApiTokenService>(); // tokens personales del conector MCP (/mcp)
+builder.Services.AddScoped<ApiTokenService>();
+// Notificaciones push (Web Push): claves VAPID en Push:PublicKey / Push:PrivateKey / Push:Subject.
+builder.Services.Configure<PushOptions>(builder.Configuration.GetSection("Push"));
+builder.Services.AddScoped<PushService>();
+builder.Services.AddHttpClient("push", c => c.Timeout = TimeSpan.FromSeconds(15)); // tokens personales del conector MCP (/mcp)
 
 // Integración con Google Calendar (credenciales en user-secrets: Google:ClientId / Google:ClientSecret).
 builder.Services.Configure<GoogleOptions>(builder.Configuration.GetSection("Google"));
