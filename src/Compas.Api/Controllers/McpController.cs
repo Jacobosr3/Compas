@@ -393,8 +393,9 @@ public class McpController : ControllerBase
             }),
         Tool("get_nutrition_summary",
             "Calorías y macros de las comidas CONFIRMADAS por día entre dos fechas, la media diaria, cuántas comidas esperan análisis o confirmación, "
-            + "y el mantenimiento y objetivo calórico estimados (Mifflin-St Jeor con el perfil, el último peso y la fase: volumen +300 kcal, "
-            + "definición −500 kcal). Por defecto, los últimos 7 días.",
+            + "el mantenimiento y objetivo calórico estimados (Mifflin-St Jeor con el perfil, el último peso y la fase: volumen +300 kcal, "
+            + "definición −500 kcal) y los gramos objetivo de proteínas, hidratos y grasas (proteína 1,8 g/kg o 2,2 en definición, grasa 0,9 g/kg "
+            + "o 0,8 en definición, el resto en hidratos). Por defecto, los últimos 7 días.",
             new JsonObject
             {
                 ["type"] = "object",

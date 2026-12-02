@@ -389,6 +389,10 @@ export interface NutritionTargetsDto {
   targetCalories: number | null;
   phase: NutritionPhase;
   note: string | null;
+  /** Gramos objetivo al día (null si faltan datos del perfil). */
+  proteinTargetG: number | null;
+  carbsTargetG: number | null;
+  fatTargetG: number | null;
 }
 
 export interface NutritionSummaryDto {

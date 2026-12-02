@@ -6,7 +6,7 @@ import { ConfirmModal } from "../components/ConfirmModal";
 import { VoiceButton } from "../components/VoiceButton";
 import { useApiData } from "../hooks/useApiData";
 import { mealsApi } from "../api";
-import type { MealDto, MealItemDto, MealType, NutritionSummaryDto } from "../api/types";
+import type { MealDto, MealItemDto, MealType, NutritionSummaryDto, NutritionTargetsDto } from "../api/types";
 import { toDateInputValue } from "../utils/format";
 import { errorText } from "../utils/errors";
 
@@ -83,7 +83,7 @@ export function MealsPage() {
         today={today}
         meals={dayMeals}
         loading={meals.status === "loading"}
-        targetCalories={summary.data?.targets.targetCalories ?? null}
+        targets={summary.data?.targets ?? null}
         onChange={setDay}
       />
 
@@ -116,16 +116,17 @@ function DayHero({
   today,
   meals,
   loading,
-  targetCalories,
+  targets,
   onChange,
 }: {
   day: string;
   today: string;
   meals: MealDto[];
   loading: boolean;
-  targetCalories: number | null;
+  targets: NutritionTargetsDto | null;
   onChange: (day: string) => void;
 }) {
+  const targetCalories = targets?.targetCalories ?? null;
   const confirmed = meals.filter((m) => m.status === "Confirmed");
   const proposed = meals.filter((m) => m.status === "Proposed");
   const pending = meals.filter((m) => m.status === "Pending").length;
@@ -140,9 +141,9 @@ function DayHero({
   const label = fmtDay(day);
 
   const macros = [
-    { key: "p", name: "Proteínas", grams: p, kcal: p * 4 },
-    { key: "h", name: "Hidratos", grams: h, kcal: h * 4 },
-    { key: "g", name: "Grasas", grams: g, kcal: g * 9 },
+    { key: "p", name: "Proteínas", grams: p, kcal: p * 4, target: targets?.proteinTargetG ?? null },
+    { key: "h", name: "Hidratos", grams: h, kcal: h * 4, target: targets?.carbsTargetG ?? null },
+    { key: "g", name: "Grasas", grams: g, kcal: g * 9, target: targets?.fatTargetG ?? null },
   ];
 
   return (
@@ -170,18 +171,37 @@ function DayHero({
         </div>
 
         <div className="meal-macros">
-          {macros.map((mc) => (
-            <div key={mc.key} className={"meal-macro " + mc.key}>
-              <div className="meal-macro-head">
-                <span>{mc.name}</span>
-                <b>{Math.round(mc.grams)} g</b>
+          {macros.map((mc) => {
+            const grams = Math.round(mc.grams);
+            const target = mc.target != null && mc.target > 0 ? Math.round(mc.target) : null;
+            // Con objetivo: la barra se llena hacia los gramos objetivo. Sin él (perfil incompleto): reparto de las kcal.
+            const fill = target != null ? Math.min(1, grams / target) : macroKcal > 0 ? mc.kcal / macroKcal : 0;
+            const left = target != null ? target - grams : 0;
+            return (
+              <div key={mc.key} className={"meal-macro " + mc.key + (target != null && grams > target * 1.1 ? " over" : "")}>
+                <div className="meal-macro-head">
+                  <span>{mc.name}</span>
+                  <b>
+                    {grams} g{target != null && <em> de {target} g</em>}
+                  </b>
+                </div>
+                <div className="meal-macro-bar">
+                  <i style={{ width: `${fill * 100}%` }} />
+                </div>
+                <small>
+                  {target == null
+                    ? macroKcal > 0
+                      ? `${Math.round((mc.kcal / macroKcal) * 100)}% de las kcal`
+                      : "—"
+                    : left > 0
+                      ? `Faltan ${left} g`
+                      : left === 0
+                        ? "Objetivo cumplido"
+                        : `${-left} g por encima`}
+                </small>
               </div>
-              <div className="meal-macro-bar">
-                <i style={{ width: macroKcal > 0 ? `${(mc.kcal / macroKcal) * 100}%` : "0%" }} />
-              </div>
-              <small>{macroKcal > 0 ? `${Math.round((mc.kcal / macroKcal) * 100)}% de las kcal` : "—"}</small>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

@@ -28,8 +28,13 @@ public record MealNoteInput(string? Note, bool Reanalyze = false);
 public record NutritionDayDto(string Date, int Meals, double Calories, double ProteinG, double CarbsG, double FatG);
 
 /// <summary>Gasto y objetivo calórico estimados con Mifflin-St Jeor; Note explica lo que falta si no se pudo calcular.</summary>
+/// <summary>
+/// Objetivos diarios estimados. Macros en gramos: proteína 1,8 g/kg (2,2 en definición), grasa 0,9 g/kg (0,8 en definición)
+/// e hidratos con las kcal que quedan del objetivo. Null si faltan datos del perfil.
+/// </summary>
 public record NutritionTargetsDto(
-    double? WeightKg, double? Bmr, double? MaintenanceCalories, double? TargetCalories, string Phase, string? Note);
+    double? WeightKg, double? Bmr, double? MaintenanceCalories, double? TargetCalories, string Phase, string? Note,
+    double? ProteinTargetG = null, double? CarbsTargetG = null, double? FatTargetG = null);
 
 public record NutritionSummaryDto(
     string From, string To, List<NutritionDayDto> Days, double AverageCalories, int PendingMeals, int ProposedMeals,

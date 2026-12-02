@@ -3189,7 +3189,8 @@
   .meal-globe-inner b { font-size: 34px; }
   .meal-macros { width: 100%; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .meal-macro-head { flex-direction: column-reverse; align-items: flex-start; gap: 2px; font-size: 13px; }
-  .meal-macro-head b { font-size: 18px; }
+  .meal-macro-head b { font-size: 18px; white-space: nowrap; }
+  .meal-macro-head b em { display: block; font-size: 12px; margin-top: 1px; }
   .meal-hero-today { margin-left: 0; }
 }
 
@@ -3222,3 +3223,5 @@
 .notif-card { margin-bottom: 16px; }
 .notif-on { color: var(--color-ok) !important; font-size: 12px; }
 .notif-info { margin: 10px 0 0; font-size: 13px; color: var(--color-ok); }
+.meal-macro-head b em { font-style: normal; font-weight: 400; color: var(--muted); }
+.meal-macro.over small { color: #fbbf24; }

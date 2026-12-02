@@ -289,7 +289,21 @@ public class MealService
         var bmr = 10 * weight!.Value + 6.25 * p.HeightCm!.Value - 5 * age + (p.Sex == "male" ? 5 : -161);
         var maintenance = bmr * ActivityFactor(p.ActivityLevel);
         string? note = p.ActivityLevel is null ? "Sin nivel de actividad en el perfil: se asume sedentario (x1,2), así que el mantenimiento puede estar infravalorado." : null;
-        return new NutritionTargetsDto(weight, Math.Round(bmr), Math.Round(maintenance), Math.Round(maintenance + PhaseDelta(phase)), phase.ToString(), note);
+        var target = Math.Round(maintenance + PhaseDelta(phase));
+        var (protein, carbs, fat) = MacroTargets(weight.Value, target, phase);
+        return new NutritionTargetsDto(weight, Math.Round(bmr), Math.Round(maintenance), target, phase.ToString(), note, protein, carbs, fat);
+    }
+
+    /// <summary>
+    /// Reparto de macros del objetivo calórico: proteína y grasa por kg de peso (más proteína y algo menos de grasa en
+    /// definición, para conservar músculo) y el resto de calorías en hidratos (4 kcal/g proteína e hidratos, 9 kcal/g grasa).
+    /// </summary>
+    internal static (double Protein, double Carbs, double Fat) MacroTargets(double weightKg, double targetCalories, NutritionPhase phase)
+    {
+        var protein = Math.Round(weightKg * (phase == NutritionPhase.Cut ? 2.2 : 1.8));
+        var fat = Math.Round(weightKg * (phase == NutritionPhase.Cut ? 0.8 : 0.9));
+        var carbs = Math.Max(0, Math.Round((targetCalories - protein * 4 - fat * 9) / 4));
+        return (protein, carbs, fat);
     }
 
     /// <summary>Totales por día de las comidas CONFIRMADAS entre dos fechas (ambas incluidas) y objetivo calórico estimado.</summary>
