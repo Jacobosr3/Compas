@@ -10,7 +10,7 @@ import type {
   FinanceOverviewDto,
 } from "../../api/types";
 import { ConfirmModal } from "../../components/ConfirmModal";
-import { fmtEur, fmtMonths, fmtNumber, fmtPct, fmtSigned, parseNumber } from "../../utils/money";
+import { fmtEur, fmtMonths, fmtNumber, fmtPct, fmtSigned, parseNumber, isMoneyHidden, MONEY_MASK } from "../../utils/money";
 import { ColorSwatches, Empty, FinModal, FormActions, MoneyField } from "./parts";
 import { ACCOUNT_ICON, ACCOUNT_LABEL, ACCOUNT_TYPES, HOLDING_KINDS, HOLDING_LABEL, fmtShortDate, useSaver } from "./helpers";
 
@@ -122,7 +122,7 @@ export function WealthTab({
                       {h.name} {h.symbol && <span className="fin-tag">{h.symbol}</span>}
                     </span>
                     <span className="fin-row-meta">
-                      {HOLDING_LABEL[h.kind]} · {fmtNumber(h.quantity, 6)} × {fmtNumber(h.unitPrice, 4)} € · precio del {fmtShortDate(h.priceUpdatedAt)}
+                      {HOLDING_LABEL[h.kind]} · {isMoneyHidden() ? MONEY_MASK : `${fmtNumber(h.quantity, 6)} × ${fmtNumber(h.unitPrice, 4)} €`} · precio del {fmtShortDate(h.priceUpdatedAt)}
                     </span>
                   </span>
                   <span className="fin-row-end">

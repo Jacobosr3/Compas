@@ -79,3 +79,10 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
   La API acepta `kind: "investment"` + `holdingId` solo al crear y lo guarda como la aportación de los recurrentes
   (misma función `Contribute`). Sin cambios de esquema.
 - E2E 19/19 (SQLite).
+
+## Ojo para ocultar importes
+
+- Botón con un ojo en la barra superior de Finanzas (en móvil, a la izquierda de la fila de «Actualizar» y el estado).
+  Tapa todos los importes de la sección con «••••• €» (`setMoneyHidden` en `utils/money.ts`, solo mientras Finanzas
+  está abierta) y se recuerda en el dispositivo (`localStorage`). Los campos de los formularios siguen mostrando su valor.
+- Topbar acepta `leading` para ese botón. E2E 20/20 (SQLite).

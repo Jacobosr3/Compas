@@ -25,3 +25,4 @@ Gastos recurrentes compartidos con cobro por persona,recurrentes,should,no,yes,p
 Gastos puntuales compartidos desde «+» (reparto editable),movimientos,should,no,yes,petición propia: no está en el original
 Recurrentes de inversión (aportación periódica desde una cuenta),recurrentes,should,no,yes,petición propia: compra participaciones al precio actual
 Aportación puntual a inversión desde «+»,movimientos,should,no,yes,petición propia
+Ojo para ocultar importes en Finanzas,resumen,should,no,yes,petición propia: se recuerda en el dispositivo

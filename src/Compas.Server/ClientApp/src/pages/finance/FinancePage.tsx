@@ -1,3 +1,4 @@
+import { setMoneyHidden } from "../../utils/money";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Topbar } from "../../components/Topbar";
@@ -78,10 +79,48 @@ export function FinancePage() {
     tabsRef.current?.querySelector<HTMLElement>(".profile-tab.active")?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   }, [tab]);
   const canAddTx = accs.some((a) => !a.isArchived);
+  // Ojo: tapa los importes (útil en público). Se recuerda en este dispositivo.
+  const [hidden, setHidden] = useState(() => readHidden());
+  setMoneyHidden(hidden);
+  useEffect(() => {
+    setMoneyHidden(hidden);
+    return () => setMoneyHidden(false);
+  }, [hidden]);
+  function toggleHidden() {
+    const next = !hidden;
+    setHidden(next);
+    try {
+      localStorage.setItem(HIDDEN_KEY, next ? "1" : "0");
+    } catch {
+      /* sin almacenamiento: dura hasta salir */
+    }
+  }
+  const eye = (
+    <button
+      className="icon-btn"
+      title={hidden ? "Mostrar importes" : "Ocultar importes"}
+      aria-label={hidden ? "Mostrar importes" : "Ocultar importes"}
+      aria-pressed={hidden}
+      onClick={toggleHidden}
+    >
+      {hidden ? (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 3l18 18" />
+          <path d="M10.6 5.1A10 10 0 0112 5c6 0 9.5 7 9.5 7a17 17 0 01-3.1 4M6.6 6.6A17 17 0 002.5 12S6 19 12 19a9.6 9.6 0 005.4-1.6" />
+          <path d="M9.9 9.9a3 3 0 004.2 4.2" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      )}
+    </button>
+  );
 
   return (
     <main className="main fin-page">
-      <Topbar title="Finanzas" subtitle="Tu dinero, tu patrimonio y si te lo puedes permitir" status={overview.status} onRefresh={changed} info={INFO} />
+      <Topbar title="Finanzas" subtitle="Tu dinero, tu patrimonio y si te lo puedes permitir" status={overview.status} onRefresh={changed} info={INFO} leading={eye} />
 
       <div className="fin-toolbar">
         <nav ref={tabsRef} className="profile-tabs segmented fin-tabs" aria-label="Secciones de finanzas">
@@ -144,4 +183,13 @@ export function FinancePage() {
       )}
     </main>
   );
+}
+
+const HIDDEN_KEY = "compas:fin:hidden";
+function readHidden(): boolean {
+  try {
+    return localStorage.getItem(HIDDEN_KEY) === "1";
+  } catch {
+    return false;
+  }
 }

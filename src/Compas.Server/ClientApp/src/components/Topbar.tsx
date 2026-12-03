@@ -9,6 +9,8 @@ interface TopbarProps {
   onRefresh: () => void;
   /** Si se indica, aparece un botón de información junto a "Actualizar" que abre este contenido. */
   info?: ReactNode;
+  /** Botón extra al principio de la fila de acciones (en móvil queda a la izquierda, a la altura de «Actualizar»). */
+  leading?: ReactNode;
 }
 
 const statusLabel: Record<AsyncStatus, string> = {
@@ -17,7 +19,7 @@ const statusLabel: Record<AsyncStatus, string> = {
   error: "Sin conexión con la API",
 };
 
-export function Topbar({ title, subtitle, status, onRefresh, info }: TopbarProps) {
+export function Topbar({ title, subtitle, status, onRefresh, info, leading }: TopbarProps) {
   const [showInfo, setShowInfo] = useState(false);
 
   return (
@@ -27,6 +29,7 @@ export function Topbar({ title, subtitle, status, onRefresh, info }: TopbarProps
         {subtitle && <div className="date">{subtitle}</div>}
       </div>
       <div className="topbar-right">
+        {leading && <div className="topbar-leading">{leading}</div>}
         <button className="icon-btn" title="Actualizar" onClick={onRefresh}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
             <path d="M21 12a9 9 0 11-3-6.7M21 4v5h-5" />

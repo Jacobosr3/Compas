@@ -1721,6 +1721,9 @@
     width: 100%;
     justify-content: flex-end;
   }
+  .topbar-leading {
+    margin-right: auto;
+  }
 
   .stat-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));

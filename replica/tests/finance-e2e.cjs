@@ -65,7 +65,7 @@ async function step(name, fn) {
 
   await step("F02 apuntar un gasto con categoría", async () => {
     await page.locator(".fin-add").click();
-    await page.getByLabel("Importe").fill("42,5");
+    await page.getByLabel("Importe", { exact: true }).fill("42,5");
     await page.locator(".fin-cat-pick", { hasText: "Supermercado" }).click();
     await page.getByLabel("Concepto").fill("Compra semanal");
     await shot("e2e-02-gasto");
@@ -78,7 +78,7 @@ async function step(name, fn) {
   await step("F02 transferencia entre cuentas", async () => {
     await page.locator(".fin-add").click();
     await page.getByRole("tab", { name: "Transferencia" }).click();
-    await page.getByLabel("Importe").fill("100");
+    await page.getByLabel("Importe", { exact: true }).fill("100");
     await page.getByLabel("Hacia").selectOption({ label: "Hucha" });
     await page.getByRole("button", { name: "Guardar" }).click();
     await page.locator(".fin-tx", { hasText: "Banco principal → Hucha" }).waitFor();
@@ -86,7 +86,7 @@ async function step(name, fn) {
 
   await step("F02 editar y borrar un movimiento", async () => {
     await page.locator(".fin-tx", { hasText: "Compra semanal" }).click();
-    await page.getByLabel("Importe").fill("40");
+    await page.getByLabel("Importe", { exact: true }).fill("40");
     await page.getByRole("button", { name: "Guardar" }).click();
     await page.locator(".fin-tx", { hasText: "Compra semanal" }).filter({ hasText: "40,00" }).waitFor();
     await page.locator(".fin-tx", { hasText: "Compra semanal" }).click();
@@ -133,7 +133,7 @@ async function step(name, fn) {
     await page.getByRole("button", { name: "Recurrentes", exact: true }).click();
     await page.getByRole("button", { name: "Añadir recurrente" }).click();
     await page.getByLabel("Nombre").fill("Gimnasio");
-    await page.getByLabel("Importe").fill("35");
+    await page.getByLabel("Importe", { exact: true }).fill("35");
     const d = new Date();
     d.setDate(d.getDate() - 3);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -150,7 +150,7 @@ async function step(name, fn) {
   await step("F06 simuladores de préstamo, hipoteca y ahorro", async () => {
     await page.getByRole("button", { name: "Simular", exact: true }).click();
     await page.getByRole("tab", { name: "Préstamo" }).click();
-    await page.getByLabel("Importe").fill("18000");
+    await page.getByLabel("Importe", { exact: true }).fill("18000");
     await page.getByLabel("Interés anual (TIN %)").fill("7");
     await page.getByLabel("Plazo (meses)").fill("60");
     await page.locator(".fin-sim-result .fin-hero-num", { hasText: "356,42" }).waitFor();
@@ -194,7 +194,7 @@ async function step(name, fn) {
     await page.getByRole("button", { name: "Recurrentes", exact: true }).click();
     await page.getByRole("button", { name: "+ Recurrente" }).click();
     await page.getByLabel("Nombre").fill("Plataforma de series");
-    await page.getByLabel("Importe").fill("60");
+    await page.getByLabel("Importe", { exact: true }).fill("60");
     await page.getByText("Gasto compartido").click();
     await page.getByLabel("Nombre de la persona 1").fill("Ana");
     await page.getByRole("button", { name: "+ Persona" }).click();
@@ -225,7 +225,7 @@ async function step(name, fn) {
 
   await step("F11 gasto puntual compartido desde «+»: reparto, cobro y edición", async () => {
     await page.locator(".fin-add").click();
-    await page.getByLabel("Importe").fill("90");
+    await page.getByLabel("Importe", { exact: true }).fill("90");
     await page.getByLabel("Concepto").fill("Cena de cumpleaños");
     await page.getByText("Gasto compartido").click();
     await page.getByLabel("Nombre de la persona 1").fill("Marta");
@@ -270,7 +270,7 @@ async function step(name, fn) {
     await page.getByRole("button", { name: "Recurrentes", exact: true }).click();
     await page.getByRole("button", { name: "+ Recurrente" }).click();
     await page.locator(".fin-modal").getByRole("button", { name: "Inversión", exact: true }).click();
-    await page.getByLabel("Importe").fill("100");
+    await page.getByLabel("Importe", { exact: true }).fill("100");
     await page.getByLabel("Va a la inversión").selectOption({ label: "Fondo indexado" });
     assert.equal(await page.getByLabel("Nombre").inputValue(), "Aportación a Fondo indexado");
     await shot("e2e-09-recurrente-inversion");
@@ -298,7 +298,7 @@ async function step(name, fn) {
   await step("F13 aportación puntual a inversión desde «+»", async () => {
     await page.locator(".fin-add").click();
     await page.getByRole("tab", { name: "Inversión" }).click();
-    await page.getByLabel("Importe").fill("50");
+    await page.getByLabel("Importe", { exact: true }).fill("50");
     await page.getByLabel("A la inversión").selectOption({ label: "Fondo indexado" });
     await shot("e2e-10-aportacion");
     await page.getByRole("button", { name: "Guardar" }).click();
@@ -313,6 +313,21 @@ async function step(name, fn) {
     await aport.click();
     await page.locator(".fin-modal").getByText("Aportación a inversión").waitFor();
     await page.keyboard.press("Escape");
+  });
+
+  await step("F14 ojo: ocultar y mostrar importes (se recuerda al recargar)", async () => {
+    await page.getByRole("button", { name: "Resumen", exact: true }).click();
+    const hero = page.locator(".fin-hero .fin-hero-num");
+    await hero.waitFor();
+    assert.match(await hero.innerText(), /\d/);
+    await page.getByRole("button", { name: "Ocultar importes" }).click();
+    await page.locator(".fin-hero .fin-hero-num", { hasText: "•••••" }).waitFor();
+    assert.doesNotMatch(await page.locator(".fin-hero").innerText(), /\d+,\d\d/);
+    await shot("e2e-11-ojo");
+    await page.reload();
+    await page.locator(".fin-hero .fin-hero-num", { hasText: "•••••" }).waitFor();
+    await page.getByRole("button", { name: "Mostrar importes" }).click();
+    await page.locator(".fin-hero .fin-hero-num", { hasText: /\d/ }).waitFor();
   });
 
   await step("sin errores de JavaScript", async () => assert.deepEqual(errors, []));

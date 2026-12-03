@@ -3,8 +3,20 @@
 const eur = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
 const eur0 = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 
+// Modo privado de Finanzas (el «ojo»): mientras está activo, los importes se muestran tapados.
+// Lo activa FinancePage al pintar y lo apaga al salir, así que el resto de la app nunca lo ve.
+let hidden = false;
+export const MONEY_MASK = "•••••";
+export function setMoneyHidden(value: boolean) {
+  hidden = value;
+}
+export function isMoneyHidden() {
+  return hidden;
+}
+
 /** 123456 → "1234,56 €" (sin decimales si `round`). */
 export function fmtEur(cents: number, round = false): string {
+  if (hidden) return `${MONEY_MASK} €`;
   return (round ? eur0 : eur).format(cents / 100);
 }
 
