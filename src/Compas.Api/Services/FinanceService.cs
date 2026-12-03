@@ -208,7 +208,15 @@ public class FinanceService
         if (await _db.FinanceCategories.AnyAsync(ct)) return;
         foreach (var c in DefaultCategories)
             _db.FinanceCategories.Add(new FinanceCategory { Name = c.Name, Kind = c.Kind, Color = c.Color, Emoji = c.Emoji });
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Otra petición simultánea ya las creó (índice único usuario + tipo + nombre).
+            _db.ChangeTracker.Clear();
+        }
     }
 
     private static FinanceCategoryDto ToDto(FinanceCategory c) => new(c.Id, c.Name, c.Kind, c.Color, c.Emoji, c.IsArchived);
@@ -232,6 +240,8 @@ public class FinanceService
             c = new FinanceCategory();
             _db.FinanceCategories.Add(c);
         }
+        if (await _db.FinanceCategories.AnyAsync(x => x.Id != c.Id && x.Kind == kind && x.Name == name, ct))
+            throw new ArgumentException("Ya tienes una categoría con ese nombre.");
         c.Name = name;
         c.Kind = kind;
         c.Color = Color(input.Color, c.Color);
@@ -834,7 +844,7 @@ public class FinanceService
             else if (free > 0 && payment <= free && (debtRatio is null || debtRatio <= 45))
             {
                 verdict = "tight";
-                headline = "Puedes, pero te deja poco margen";
+                headline = "Puedes, pero te deja muy justo";
                 reasons.Add($"La cuota de {Eur(payment.Value)} se come gran parte de lo que ahorras ({Eur(free)} al mes).");
             }
             else

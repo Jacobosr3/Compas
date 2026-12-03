@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Compas.Api.Migrations
 {
     [DbContext(typeof(CompasDbContext))]
-    [Migration("20261203013640_AddFinance")]
+    [Migration("20261203015537_AddFinance")]
     partial class AddFinance
     {
         /// <inheritdoc />
@@ -336,7 +336,8 @@ namespace Compas.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "Kind", "Name")
+                        .IsUnique();
 
                     b.ToTable("FinanceCategories");
                 });

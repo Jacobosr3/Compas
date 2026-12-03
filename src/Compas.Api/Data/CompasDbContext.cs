@@ -124,7 +124,8 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
         });
         modelBuilder.Entity<FinanceCategory>(e =>
         {
-            e.HasIndex(c => c.UserId);
+            // Único por usuario, tipo y nombre: evita duplicados (también si dos peticiones crean las de partida a la vez).
+            e.HasIndex(c => new { c.UserId, c.Kind, c.Name }).IsUnique();
             e.Property(c => c.Name).IsRequired().HasMaxLength(60);
             e.Property(c => c.Kind).IsRequired().HasMaxLength(10);
             e.Property(c => c.Color).IsRequired().HasMaxLength(9);

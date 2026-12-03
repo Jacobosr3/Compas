@@ -333,7 +333,8 @@ namespace Compas.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "Kind", "Name")
+                        .IsUnique();
 
                     b.ToTable("FinanceCategories");
                 });

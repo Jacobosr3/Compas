@@ -209,9 +209,10 @@ namespace Compas.Api.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_FinanceCategories_UserId",
+                name: "IX_FinanceCategories_UserId_Kind_Name",
                 table: "FinanceCategories",
-                column: "UserId");
+                columns: new[] { "UserId", "Kind", "Name" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_FinanceDebts_UserId",
