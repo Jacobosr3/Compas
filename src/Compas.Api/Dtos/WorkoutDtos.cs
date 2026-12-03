@@ -21,4 +21,4 @@ public record ApiTokenDto(int Id, string Name, string Prefix, DateTime CreatedAt
 public record CreateApiTokenRequest(string? Name, string? Kind = null);
 
 /// <summary>Respuesta de crear un token: el valor en claro solo aparece aquí.</summary>
-public record CreatedApiTokenDto(ApiTokenDto Token, string Value, string McpUrl, string? QuickMealUrl = null);
+public record CreatedApiTokenDto(ApiTokenDto Token, string Value, string McpUrl, string? QuickMealUrl = null, string? QuickExpenseUrl = null);

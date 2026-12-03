@@ -170,6 +170,8 @@ export const tokensApi = {
   create: (name: string) => api.post<CreatedApiTokenDto>("/api/tokens", { name }),
   /** Token de captura rápida (atajo del móvil): solo permite subir comidas con foto. */
   createQuick: (name: string) => api.post<CreatedApiTokenDto>("/api/tokens", { name, kind: "quick" }),
+  /** Token del atajo de gastos (iPhone): solo permite apuntar gastos y leer nombres de categorías y cuentas. */
+  createExpense: (name: string) => api.post<CreatedApiTokenDto>("/api/tokens", { name, kind: "expense" }),
   revoke: (id: number) => api.delete<void>(`/api/tokens/${id}`),
 };
 

@@ -26,3 +26,4 @@ Gastos puntuales compartidos desde «+» (reparto editable),movimientos,should,n
 Recurrentes de inversión (aportación periódica desde una cuenta),recurrentes,should,no,yes,petición propia: compra participaciones al precio actual
 Aportación puntual a inversión desde «+»,movimientos,should,no,yes,petición propia
 Ojo para ocultar importes en Finanzas,resumen,should,no,yes,petición propia: se recuerda en el dispositivo
+Atajo de iPhone para apuntar gastos (manual o con Apple Pay),movimientos,should,no,yes,petición propia: token cmf_ y /api/quick/expense

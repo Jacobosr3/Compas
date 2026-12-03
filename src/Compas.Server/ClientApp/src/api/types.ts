@@ -208,6 +208,8 @@ export interface CreatedApiTokenDto {
   mcpUrl: string;
   /** Solo en los tokens de captura rápida: dirección a la que el atajo envía la foto. */
   quickMealUrl?: string | null;
+  /** Solo en tokens del atajo de gastos: dirección para apuntar gastos. */
+  quickExpenseUrl?: string | null;
 }
 
 export type NutritionPhase = "Bulk" | "Maintenance" | "Cut";

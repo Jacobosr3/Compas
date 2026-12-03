@@ -86,3 +86,13 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
   Tapa todos los importes de la sección con «••••• €» (`setMoneyHidden` en `utils/money.ts`, solo mientras Finanzas
   está abierta) y se recuerda en el dispositivo (`localStorage`). Los campos de los formularios siguen mostrando su valor.
 - Topbar acepta `leading` para ese botón. E2E 20/20 (SQLite).
+
+## Atajo de gastos para iPhone (tarea «Crear atajo»)
+
+- `POST /api/quick/expense` (JSON, formulario o query: amount, category, account, note, merchant, date) y
+  `GET /api/quick/expense/categories|accounts` (texto, una por línea). Token propio `cmf_` en `Authorization: Bearer`,
+  creado en Perfil → «Atajo de gastos»; no abre el MCP ni la captura de comidas. Respuesta en texto para la notificación.
+- Categoría por nombre sin tildes; si no llega, la del último gasto con el mismo comercio/concepto. Cuenta por nombre o la
+  del último gasto. Importe en texto flexible («12,50 €», «1.234,56», 12.5).
+- Instrucciones en la tarjeta: atajo manual (pide importe y categoría) y automatización de Cartera al pagar con Apple Pay.
+- Probado con curl en local (alta, categorías, aprendizaje por comercio, errores 400/401). Sin cambios de esquema.

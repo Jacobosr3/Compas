@@ -3314,3 +3314,12 @@
   content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--pc);
 }
 .task-project { color: var(--pc); font-weight: 600; }
+
+/* Atajo de gastos (Perfil) */
+.shortcut-field { display: grid; gap: 4px; }
+.shortcut-field .actions-inline { flex-wrap: nowrap; }
+.shortcut-field input { flex: 1; min-width: 0; }
+.shortcut-howto { margin: 4px 0 16px; }
+.shortcut-howto summary { cursor: pointer; font-size: 14px; font-weight: 500; margin-bottom: 8px; }
+.shortcut-howto ol { padding-left: 20px; margin: 0 0 12px; display: grid; gap: 6px; }
+.shortcut-howto code { font-size: 12px; }

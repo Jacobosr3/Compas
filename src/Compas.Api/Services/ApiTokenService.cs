@@ -25,12 +25,14 @@ public class ApiTokenService
     public const string McpPrefix = "cmp_";
     /// <summary>Prefijo de los tokens de captura rápida (atajo del móvil): solo sirven para subir comidas con foto.</summary>
     public const string QuickPrefix = "cmq_";
+    /// <summary>Prefijo de los tokens del atajo de gastos: solo sirven para apuntar gastos y leer los nombres de categorías y cuentas.</summary>
+    public const string ExpensePrefix = "cmf_";
 
     /// <summary>Crea un token (256 bits aleatorios); devuelve el valor en claro, que no se puede recuperar después.</summary>
     public async Task<(ApiTokenDto Dto, string Value)> CreateAsync(string? name, CancellationToken ct, string prefix = McpPrefix)
     {
         var value = prefix + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        var clean = string.IsNullOrWhiteSpace(name) ? (prefix == QuickPrefix ? "Atajo de comida" : "Conector") : name.Trim();
+        var clean = string.IsNullOrWhiteSpace(name) ? (prefix == QuickPrefix ? "Atajo de comida" : prefix == ExpensePrefix ? "Atajo de gastos" : "Conector") : name.Trim();
         var token = new ApiToken
         {
             Name = clean.Length > 100 ? clean[..100] : clean,

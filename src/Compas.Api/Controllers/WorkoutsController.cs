@@ -51,6 +51,11 @@ public class WorkoutsController : ControllerBase
             var (qdto, qvalue) = await _tokens.CreateAsync(request.Name, ct, ApiTokenService.QuickPrefix);
             return new CreatedApiTokenDto(qdto, qvalue, string.Empty, $"{Request.Scheme}://{Request.Host}/api/quick/meal");
         }
+        if (string.Equals(request.Kind, "expense", StringComparison.OrdinalIgnoreCase))
+        {
+            var (edto, evalue) = await _tokens.CreateAsync(request.Name, ct, ApiTokenService.ExpensePrefix);
+            return new CreatedApiTokenDto(edto, evalue, string.Empty, null, $"{Request.Scheme}://{Request.Host}/api/quick/expense");
+        }
         var (dto, value) = await _tokens.CreateAsync(request.Name, ct);
         return new CreatedApiTokenDto(dto, value, $"{Request.Scheme}://{Request.Host}/mcp/{value}");
     }

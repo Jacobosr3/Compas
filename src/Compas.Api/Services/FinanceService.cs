@@ -434,6 +434,96 @@ public class FinanceService
             t.Shares.Add(new FinanceTransactionShare { Name = x.Name, AmountCents = x.AmountCents });
     }
 
+    // ---------------- atajo del móvil ----------------
+
+    /// <summary>
+    /// "12,50", "12.5", "1.234,56 €", "-12,30" → céntimos (siempre positivos). Null si no es un importe.
+    /// Igual que el parseAmount del cliente: con un solo separador y 1-2 decimales detrás, ese separador es el decimal.
+    /// </summary>
+    internal static long? ParseAmountText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var t = new string(text.Where(c => char.IsDigit(c) || c is ',' or '.').ToArray());
+        if (t.Length == 0 || !t.Any(char.IsDigit)) return null;
+        int lastComma = t.LastIndexOf(','), lastDot = t.LastIndexOf('.');
+        char? dec = null;
+        if (lastComma >= 0 && lastDot >= 0) dec = lastComma > lastDot ? ',' : '.';
+        else if (lastComma >= 0) dec = t.Length - lastComma - 1 <= 2 ? ',' : null;
+        else if (lastDot >= 0) dec = t.Length - lastDot - 1 <= 2 && t.Count(c => c == '.') == 1 ? '.' : null;
+        string whole = t, frac = "";
+        if (dec is { } d)
+        {
+            var i = t.LastIndexOf(d);
+            whole = t[..i];
+            frac = t[(i + 1)..];
+        }
+        whole = new string(whole.Where(char.IsDigit).ToArray());
+        if (whole.Length > 12) return null;
+        var cents = (whole.Length == 0 ? 0 : long.Parse(whole, CultureInfo.InvariantCulture)) * 100
+                    + (frac.Length == 0 ? 0 : long.Parse((frac + "0")[..2], CultureInfo.InvariantCulture));
+        return cents;
+    }
+
+    /// <summary>Nombres de las categorías de gasto y de las cuentas activas, para las listas del atajo.</summary>
+    public async Task<(List<string> Categories, List<string> Accounts)> QuickOptionsAsync(CancellationToken ct)
+    {
+        await EnsureCategoriesAsync(ct);
+        var cats = await _db.FinanceCategories.AsNoTracking().Where(c => c.Kind == "expense" && !c.IsArchived).OrderBy(c => c.Name).Select(c => c.Name).ToListAsync(ct);
+        var accs = await _db.FinanceAccounts.AsNoTracking().Where(a => !a.IsArchived).OrderBy(a => a.SortOrder).ThenBy(a => a.Id).Select(a => a.Name).ToListAsync(ct);
+        return (cats, accs);
+    }
+
+    /// <summary>
+    /// Apunta un gasto desde el atajo. La categoría se busca por nombre (sin tildes ni mayúsculas); si no llega, se usa la
+    /// última que tuvo un gasto con el mismo comercio o concepto. La cuenta, por nombre o la del último gasto.
+    /// </summary>
+    public async Task<FinanceQuickExpenseResult> QuickExpenseAsync(FinanceQuickExpense q, CancellationToken ct)
+    {
+        var cents = ParseAmountText(q.Amount) ?? throw new ArgumentException("Falta el importe (por ejemplo 12,50).");
+        if (cents <= 0) throw new ArgumentException("El importe tiene que ser mayor que 0.");
+        var accounts = await _db.FinanceAccounts.AsNoTracking().Where(a => !a.IsArchived).OrderBy(a => a.SortOrder).ThenBy(a => a.Id).ToListAsync(ct);
+        if (accounts.Count == 0) throw new ArgumentException("Crea primero una cuenta en Finanzas → Patrimonio.");
+
+        FinanceAccount account;
+        if (!string.IsNullOrWhiteSpace(q.Account))
+        {
+            var want = Fold(q.Account).Trim();
+            account = accounts.FirstOrDefault(a => Fold(a.Name) == want) ?? accounts.FirstOrDefault(a => Fold(a.Name).Contains(want))
+                ?? throw new ArgumentException($"No hay ninguna cuenta llamada «{q.Account.Trim()}».");
+        }
+        else
+        {
+            var lastId = await _db.FinanceTransactions.AsNoTracking().Where(t => t.Kind == "expense")
+                .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Select(t => (int?)t.AccountId).FirstOrDefaultAsync(ct);
+            account = accounts.FirstOrDefault(a => a.Id == lastId) ?? accounts[0];
+        }
+
+        await EnsureCategoriesAsync(ct);
+        var cats = await _db.FinanceCategories.AsNoTracking().Where(c => c.Kind == "expense").ToListAsync(ct);
+        var note = Optional(q.Note, 300) ?? Optional(q.Merchant, 300);
+        FinanceCategory? category = null;
+        if (!string.IsNullOrWhiteSpace(q.Category))
+        {
+            var want = Fold(q.Category).Trim();
+            category = cats.FirstOrDefault(c => Fold(c.Name) == want) ?? cats.FirstOrDefault(c => Fold(c.Name).Contains(want) || want.Contains(Fold(c.Name)));
+        }
+        if (category is null && note is not null)
+        {
+            // Aprende del historial: el mismo comercio suele ir a la misma categoría.
+            var key = Fold(note).Trim();
+            var recent = await _db.FinanceTransactions.AsNoTracking().Where(t => t.Kind == "expense" && t.CategoryId != null && t.Note != null)
+                .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Take(500).Select(t => new { t.Note, t.CategoryId }).ToListAsync(ct);
+            var hit = recent.FirstOrDefault(t => Fold(t.Note!).Trim() == key);
+            category = hit is null ? null : cats.FirstOrDefault(c => c.Id == hit.CategoryId);
+        }
+
+        var date = string.IsNullOrWhiteSpace(q.Date) ? DateTime.Today : ParseDate(q.Date, "date");
+        var dto = await CreateTransactionAsync(new FinanceTransactionInput(account.Id, D(date), cents, "expense", category?.Id, null, note), ct);
+        var euros = (cents / 100m).ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',');
+        var message = $"Apuntado: {euros} € en {category?.Name ?? "sin categoría"} · {account.Name}" + (note is null ? "" : $" ({note})");
+        return new FinanceQuickExpenseResult(dto.Id, cents, category?.Name, account.Name, D(date), message);
+    }
+
     public async Task<bool> DeleteTransactionAsync(int id, CancellationToken ct)
     {
         var t = await _db.FinanceTransactions.Include(x => x.Holding).FirstOrDefaultAsync(x => x.Id == id, ct);
