@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { amortization, fmtEur, fmtMonths, fmtPct, loanPayment, monthsToGoal, parseNumber, savingsProjection } from "../../utils/money";
 import { AffordCard } from "./AffordCard";
+import type { FinanceAccountDto } from "../../api/types";
 import { MoneyField, Sparkline } from "./parts";
 
 type Sim = "afford" | "loan" | "mortgage" | "savings";
@@ -12,7 +13,7 @@ const SIMS: { id: Sim; label: string }[] = [
 ];
 
 /** Simuladores. Todo se calcula en el navegador salvo el «¿me lo puedo permitir?», que usa tus datos. */
-export function SimulateTab({ hasData }: { hasData: boolean }) {
+export function SimulateTab({ hasData, accounts }: { hasData: boolean; accounts: FinanceAccountDto[] }) {
   const [sim, setSim] = useState<Sim>("afford");
   return (
     <>
@@ -23,7 +24,7 @@ export function SimulateTab({ hasData }: { hasData: boolean }) {
           </button>
         ))}
       </div>
-      {sim === "afford" && <AffordCard full hasData={hasData} />}
+      {sim === "afford" && <AffordCard full hasData={hasData} accounts={accounts} />}
       {sim === "loan" && <LoanSim />}
       {sim === "mortgage" && <MortgageSim />}
       {sim === "savings" && <SavingsSim />}

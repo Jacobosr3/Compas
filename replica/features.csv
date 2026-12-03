@@ -27,3 +27,5 @@ Recurrentes de inversión (aportación periódica desde una cuenta),recurrentes,
 Aportación puntual a inversión desde «+»,movimientos,should,no,yes,petición propia
 Ojo para ocultar importes en Finanzas,resumen,should,no,yes,petición propia: se recuerda en el dispositivo
 Atajo de iPhone para apuntar gastos (manual o con Apple Pay),movimientos,should,no,yes,petición propia: token cmf_ y /api/quick/expense
+Periodo de nómina a nómina,finanzas,should,no,yes,Resumen y medias desde la última nómina
+Cuenta de pago en ¿Me lo puedo permitir?,finanzas,should,no,yes,Avisa si esa cuenta no llega

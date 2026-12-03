@@ -108,3 +108,9 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 - Elegir cuenta en el atajo: `GET /api/quick/expense/accounts` (la última usada primero) y
   `options?kind=…&account=…` devuelve solo destinos en transferencias e inversiones. Un par «Origen → Destino» en
   `target` sigue funcionando y manda sobre `account`. Probado con curl (saldos correctos).
+
+## 2026-12-03 · Nómina a nómina y cuenta en «¿Me lo puedo permitir?»
+
+- Tarea 78: el periodo financiero va de nómina a nómina. Se detecta por la recurrente de ingreso mensual «Nómina» (o por los ingresos con categoría/nombre «nómina» de los últimos 15 meses). Resumen: la variación del patrimonio se mide desde el día de la última nómina, la tarjeta del mes pasa a «Desde la nómina del …» y las medias son por periodo completo de nómina a nómina. El simulador usa esas mismas medias. Sin nómina se sigue usando el mes natural. Los presupuestos siguen siendo mensuales.
+- Tarea 77: «¿Me lo puedo permitir?» deja elegir la cuenta de la que sale el gasto (o las cuotas). Si esa cuenta no llega, el veredicto es «No te llega en {cuenta}» y dice cuánto falta y si moviendo dinero de otras cuentas sí llegaría.
+- E2E: F15 (nómina) y F16 (cuenta en el simulador). 22/22.

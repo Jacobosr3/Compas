@@ -54,8 +54,11 @@ export function OverviewTab({
   }
 
   const hist = data.history.map((h) => h.netWorthCents);
-  const prev = data.history.length >= 2 ? data.history[data.history.length - 2].netWorthCents : null;
-  const delta = prev != null ? data.netWorthCents - prev : null;
+  // Diferencia desde la última nómina (o desde el cierre del mes anterior si no hay nómina).
+  const delta = data.history.length >= 2 || data.periodFromPayday ? data.netWorthCents - data.netWorthAtPeriodStartCents : null;
+  const since = data.periodFromPayday
+    ? `desde la nómina del ${fmtShortDate(data.periodStart)}`
+    : `desde el cierre de ${fmtMonthLabel(data.history[data.history.length - 2]?.month ?? data.month)}`;
   const saved = data.monthIncomeCents - data.monthExpenseCents;
   const maxCat = Math.max(1, ...data.monthByCategory.map((c) => c.amountCents));
   const visibleAccounts = data.accounts.filter((a) => !a.isArchived);
@@ -69,7 +72,7 @@ export function OverviewTab({
             <div className={"fin-hero-num" + (data.netWorthCents < 0 ? " neg" : "")}>{fmtEur(data.netWorthCents)}</div>
             {delta != null && (
               <div className={"fin-delta " + (delta >= 0 ? "up" : "down")}>
-                {fmtSigned(delta, true)} <span>desde el cierre de {fmtMonthLabel(data.history[data.history.length - 2].month)}</span>
+                {fmtSigned(delta, true)} <span>{since}</span>
               </div>
             )}
           </div>
@@ -101,7 +104,7 @@ export function OverviewTab({
       <div className="fin-grid">
         <section className="card fin-month">
           <h3>
-            {fmtMonthLabel(data.month, true)}
+            {data.periodFromPayday ? `Desde la nómina del ${fmtShortDate(data.periodStart)}` : fmtMonthLabel(data.month, true)}
             <button className="link-btn" onClick={() => onGo("movimientos")}>
               Movimientos ›
             </button>
@@ -121,7 +124,7 @@ export function OverviewTab({
             </div>
           </div>
           {data.monthByCategory.length === 0 ? (
-            <Empty action={<button className="btn-secondary" onClick={onAddTx}>Añadir gasto</button>}>Aún no hay gastos este mes.</Empty>
+            <Empty action={<button className="btn-secondary" onClick={onAddTx}>Añadir gasto</button>}>{data.periodFromPayday ? "Aún no hay gastos desde la nómina." : "Aún no hay gastos este mes."}</Empty>
           ) : (
             <ul className="fin-catbars">
               {data.monthByCategory.slice(0, 6).map((c) => (
@@ -139,8 +142,13 @@ export function OverviewTab({
           )}
           {data.monthsOfData > 0 && (
             <p className="fin-hint">
-              De media ingresas {fmtEur(data.avgMonthlyIncomeCents, true)} y gastas {fmtEur(data.avgMonthlyExpenseCents, true)} al mes
-              (últimos {data.monthsOfData} {data.monthsOfData === 1 ? "mes" : "meses"} completos).
+              {data.periodFromPayday
+                ? `De nómina a nómina ingresas de media ${fmtEur(data.avgMonthlyIncomeCents, true)} y gastas ${fmtEur(data.avgMonthlyExpenseCents, true)} (${
+                    data.monthsOfData === 1 ? "último periodo completo" : `últimos ${data.monthsOfData} periodos completos`
+                  }).`
+                : `De media ingresas ${fmtEur(data.avgMonthlyIncomeCents, true)} y gastas ${fmtEur(data.avgMonthlyExpenseCents, true)} al mes (últimos ${
+                    data.monthsOfData
+                  } ${data.monthsOfData === 1 ? "mes" : "meses"} completos).`}
             </p>
           )}
         </section>

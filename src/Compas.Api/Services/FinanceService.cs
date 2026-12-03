@@ -1081,6 +1081,77 @@ public class FinanceService
         return ((long)Math.Round(income / divisor), (long)Math.Round(expense / divisor), Math.Max(months, 0));
     }
 
+    private static bool IsPayroll(string? category, string? name) =>
+        Fold(category ?? "").Trim() == "nomina" || Fold(name ?? "").Contains("nomina");
+
+    /// <summary>
+    /// Días de cobro de la nómina (de más antiguo a más reciente, todos ≤ hoy, como mucho 14), para medir el mes
+    /// «de nómina a nómina». Sale del recurrente mensual de nómina si lo hay (categoría Nómina o «nómina» en el nombre)
+    /// o, si no, de los ingresos de nómina ya apuntados. Vacío si no hay nómina: entonces se usa el mes natural.
+    /// </summary>
+    private async Task<List<DateTime>> PaydaysAsync(DateTime today, CancellationToken ct)
+    {
+        var recurrings = await _db.FinanceRecurrings.AsNoTracking().Include(r => r.Category)
+            .Where(r => r.IsActive && r.Kind == "income" && r.Frequency == "monthly").ToListAsync(ct);
+        var payroll = recurrings.Where(r => IsPayroll(r.Category?.Name, r.Name)).OrderByDescending(r => r.AmountCents).FirstOrDefault();
+        var days = new List<DateTime>();
+        if (payroll is not null)
+        {
+            static DateTime Prev(DateTime d, int anchor) { var m = d.AddMonths(-1); return OnDay(m.Year, m.Month, anchor); }
+            var d = payroll.NextDate;
+            for (var guard = 0; d > today && guard < 400; guard++) d = Prev(d, payroll.AnchorDay);
+            for (var i = 0; i < 14; i++) { days.Add(d); d = Prev(d, payroll.AnchorDay); }
+            days.Reverse();
+            return days;
+        }
+
+        var since = today.AddMonths(-15);
+        var incomes = await _db.FinanceTransactions.AsNoTracking().Include(t => t.Category)
+            .Where(t => t.Kind == "income" && t.Date <= today && t.Date >= since).ToListAsync(ct);
+        foreach (var date in incomes.Where(t => IsPayroll(t.Category?.Name, t.Note)).Select(t => t.Date).Distinct().OrderBy(d => d))
+            // Dos cobros muy seguidos (una paga extra, un ajuste) no abren un periodo nuevo.
+            if (days.Count == 0 || (date - days[^1]).TotalDays > 20) days.Add(date);
+        // Si la última nómina apuntada es muy antigua, ya no sirve para marcar el periodo actual.
+        if (days.Count > 0 && (today - days[^1]).TotalDays > 45) days.Clear();
+        return days.TakeLast(14).ToList();
+    }
+
+    /// <summary>
+    /// Ingresos y gastos medios por «mes de nómina» (los últimos 3 periodos completos entre nóminas). Sin nómina, por mes natural.
+    /// Months es el número de periodos completos usados (0 = solo lo que va del actual).
+    /// </summary>
+    private static (long Income, long Expense, int Months) PeriodAverages(List<Flow> flows, DateTime today, List<DateTime> paydays)
+    {
+        if (paydays.Count == 0) return MonthlyAverages(flows, today);
+        var real = flows.Where(f => f.Kind != "transfer").ToList();
+        if (real.Count == 0) return (0, 0, 0);
+        var first = real.Min(f => f.Date);
+        var current = paydays[^1];
+        var periods = 0;
+        var from = current;
+        for (var i = paydays.Count - 2; i >= 0 && periods < 3; i--)
+        {
+            if (paydays[i + 1] <= first) break; // ese periodo es anterior a tus primeros datos
+            from = paydays[i];
+            periods++;
+        }
+        List<Flow> window;
+        double divisor;
+        if (periods > 0)
+        {
+            window = real.Where(f => f.Date >= from && f.Date < current).ToList();
+            divisor = periods;
+        }
+        else
+        {
+            window = real.Where(f => f.Date >= current && f.Date <= today).ToList();
+            divisor = 1;
+        }
+        var income = window.Where(f => f.Kind == "income").Sum(f => f.AmountCents);
+        var expense = window.Where(f => f.Kind == "expense").Sum(f => f.AmountCents);
+        return ((long)Math.Round(income / divisor), (long)Math.Round(expense / divisor), periods);
+    }
+
     public async Task<FinanceOverviewDto> OverviewAsync(CancellationToken ct)
     {
         var today = DateTime.Today;
@@ -1103,8 +1174,11 @@ public class FinanceService
         var liabilities = debtTotal + negativeAccounts;
 
         var monthStart = MonthStart(today);
-        var monthFlows = flows.Where(f => f.Date >= monthStart && f.Date <= today).ToList();
-        var (avgIncome, avgExpense, monthsOfData) = MonthlyAverages(flows, today);
+        // El «mes» del resumen va de nómina a nómina si hay nómina; si no, es el mes natural.
+        var paydays = await PaydaysAsync(today, ct);
+        var periodStart = paydays.Count > 0 ? paydays[^1] : monthStart;
+        var monthFlows = flows.Where(f => f.Date >= periodStart && f.Date <= today).ToList();
+        var (avgIncome, avgExpense, monthsOfData) = PeriodAverages(flows, today, paydays);
 
         // Histórico: saldo de las cuentas al cierre de cada uno de los últimos 12 meses
         // (inversiones y deudas con su valor actual, porque no guardan historia).
@@ -1119,7 +1193,7 @@ public class FinanceService
 
         var categories = await _db.FinanceCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
         var monthExpenses = await _db.FinanceTransactions.AsNoTracking()
-            .Where(t => t.Kind == "expense" && t.Date >= monthStart && t.Date <= today)
+            .Where(t => t.Kind == "expense" && t.Date >= periodStart && t.Date <= today)
             .GroupBy(t => t.CategoryId).Select(g => new { g.Key, Sum = g.Sum(x => x.AmountCents) }).ToListAsync(ct);
         var byCategory = monthExpenses
             .Select(x => x.Key is { } id && categories.TryGetValue(id, out var c)
@@ -1144,6 +1218,8 @@ public class FinanceService
             .Select(x => x.AmountCents).ToListAsync(ct);
 
         var hasData = accounts.Count > 0 || holdings.Count > 0 || debts.Count > 0;
+        // Patrimonio justo antes de empezar el periodo (el día antes de la última nómina, o el cierre del mes anterior).
+        var atPeriodStart = Balances(accounts, flows, periodStart.AddDays(-1)).Values.Sum() + investments - debtTotal;
         return new FinanceOverviewDto(
             hasData,
             assets - liabilities, assets, liabilities,
@@ -1159,7 +1235,8 @@ public class FinanceService
             byCategory,
             posted,
             pendingShares.Sum(),
-            pendingShares.Count);
+            pendingShares.Count,
+            D(periodStart), paydays.Count > 0, atPeriodStart);
     }
 
     // ---------------- ¿me lo puedo permitir? ----------------
@@ -1187,8 +1264,13 @@ public class FinanceService
         var flows = await FlowsAsync(ct);
         var balances = Balances(accounts, flows);
         var liquid = accounts.Where(a => LiquidTypes.Contains(a.Type)).Sum(a => balances[a.Id]);
-        var (avgIncome, avgExpense, monthsOfData) = MonthlyAverages(flows, today);
+        var (avgIncome, avgExpense, monthsOfData) = PeriodAverages(flows, today, await PaydaysAsync(today, ct));
         var debts = await _db.FinanceDebts.AsNoTracking().ToListAsync(ct);
+        // Cuenta de la que saldría el dinero (opcional). Sin ella se mira todo el dinero disponible.
+        FinanceAccount? payFrom = null;
+        if (input.AccountId is { } accId)
+            payFrom = accounts.FirstOrDefault(a => a.Id == accId) ?? throw new ArgumentException("La cuenta no existe.");
+        long? accountAfter = payFrom is null ? null : balances[payFrom.Id] - (mode == "cash" ? input.PriceCents : 0);
         var debtPayments = debts.Sum(d => d.MonthlyPaymentCents);
         var free = avgIncome - avgExpense;
         var buffer = bufferMonths * avgExpense;
@@ -1203,7 +1285,21 @@ public class FinanceService
         int? monthsToSave = null;
         double? debtRatio = null;
 
-        if (mode == "cash")
+        if (mode == "cash" && payFrom is not null && accountAfter < 0)
+        {
+            // En esa cuenta no hay bastante: no se puede pagar desde ahí, aunque el total sí llegue.
+            liquidAfter = liquid - input.PriceCents;
+            verdict = "no";
+            headline = $"No te llega en {payFrom.Name}";
+            reasons.Add($"En {payFrom.Name} tienes {Eur(balances[payFrom.Id])}: te faltan {Eur(-accountAfter!.Value)}.");
+            reasons.Add(liquidAfter >= 0
+                ? $"Con el resto de tus cuentas sí llegarías: pasa {Eur(-accountAfter.Value)} a {payFrom.Name} antes de pagar."
+                : $"Ni juntando todas tus cuentas llegas: te faltan {Eur(-liquidAfter)}.");
+            var spareAll = Math.Max(0, liquid - buffer);
+            if (free > 0 && input.PriceCents > spareAll)
+                monthsToSave = (int)Math.Ceiling((input.PriceCents - spareAll) / (double)free);
+        }
+        else if (mode == "cash")
         {
             liquidAfter = liquid - input.PriceCents;
             var spare = Math.Max(0, liquid - buffer);
@@ -1268,7 +1364,17 @@ public class FinanceService
             if (totalInterest > 0) reasons.Add($"En intereses pagarías {Eur(totalInterest.Value)} en total.");
         }
 
+        if (payFrom is not null && accountAfter >= 0)
+        {
+            if (mode == "cash")
+                reasons.Insert(0, $"Saldría de {payFrom.Name}: en esa cuenta te quedarían {Eur(accountAfter.Value)}.");
+            else if (payment is { } p)
+                reasons.Add(balances[payFrom.Id] >= p
+                    ? $"Las cuotas saldrían de {payFrom.Name}, que hoy tiene {Eur(balances[payFrom.Id])}."
+                    : $"Ojo: {payFrom.Name} tiene {Eur(balances[payFrom.Id])}, menos que una cuota; tendrás que pasarle dinero cada mes.");
+        }
+
         return new FinanceAffordResultDto(verdict, headline, reasons, liquid, liquidAfter, buffer, avgIncome, avgExpense, free,
-            payment, totalInterest, monthsToSave, debtRatio, monthsOfData);
+            payment, totalInterest, monthsToSave, debtRatio, monthsOfData, payFrom?.Name, accountAfter);
     }
 }

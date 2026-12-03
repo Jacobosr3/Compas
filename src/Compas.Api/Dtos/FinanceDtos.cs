@@ -101,14 +101,20 @@ public record FinanceOverviewDto(
     List<FinanceCategorySpendDto> MonthByCategory,
     int RecurringPosted,
     long PendingSharesCents,
-    int PendingSharesCount);
+    int PendingSharesCount,
+    // Periodo del resumen: desde la última nómina (PeriodFromPayday) o desde el día 1 del mes.
+    string PeriodStart = "",
+    bool PeriodFromPayday = false,
+    long NetWorthAtPeriodStartCents = 0);
 
 /// <summary>Mode: cash (pago de una vez) o financed (a plazos, con Months e InterestRatePct).</summary>
-public record FinanceAffordInput(long PriceCents, string Mode, int? Months, double? InterestRatePct, int? BufferMonths);
+/// <summary>AccountId: cuenta de la que saldría el dinero (opcional; sin ella se usa todo el dinero disponible).</summary>
+public record FinanceAffordInput(long PriceCents, string Mode, int? Months, double? InterestRatePct, int? BufferMonths, int? AccountId = null);
 
 /// <summary>Verdict: yes, tight o no.</summary>
 public record FinanceAffordResultDto(
     string Verdict, string Headline, List<string> Reasons,
     long LiquidCents, long LiquidAfterCents, long BufferCents,
     long AvgMonthlyIncomeCents, long AvgMonthlyExpenseCents, long MonthlyFreeCents,
-    long? MonthlyPaymentCents, long? TotalInterestCents, int? MonthsToSave, double? DebtRatioPct, int MonthsOfData);
+    long? MonthlyPaymentCents, long? TotalInterestCents, int? MonthsToSave, double? DebtRatioPct, int MonthsOfData,
+    string? AccountName = null, long? AccountAfterCents = null);

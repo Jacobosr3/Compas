@@ -41,7 +41,8 @@ const INFO = (
       <h3>¿Me lo puedo permitir?</h3>
       <p>
         Compara el precio con tu dinero disponible (efectivo, banco y ahorro), con un colchón de varios meses de gastos y con lo que ahorras de
-        media en los últimos meses completos. A plazos, mira la cuota frente a tu ahorro mensual y cuánto de tus ingresos se va en deudas.
+        media en los últimos meses completos (de nómina a nómina si tienes la nómina como recurrente), y si eliges una cuenta, que en ella haya
+        bastante. A plazos, mira la cuota frente a tu ahorro mensual y cuánto de tus ingresos se va en deudas.
       </p>
     </div>
     <div className="info-section">
@@ -164,7 +165,7 @@ export function FinancePage() {
       )}
       {tab === "presupuestos" && <BudgetsTab categories={cats} version={version} onChanged={changed} />}
       {tab === "recurrentes" && <RecurringTab accounts={accs} categories={cats} version={version} onChanged={changed} />}
-      {tab === "simular" && <SimulateTab hasData={(overview.data?.monthsOfData ?? 0) > 0} />}
+      {tab === "simular" && <SimulateTab hasData={(overview.data?.monthsOfData ?? 0) > 0} accounts={accs} />}
       {tab === "importar" && <ImportTab accounts={accs} onImported={changed} />}
       {tab === "categorias" && <CategoriesTab categories={cats} onChanged={changed} />}
 

@@ -679,6 +679,11 @@ export interface FinanceOverviewDto {
   recurringPosted: number;
   pendingSharesCents: number;
   pendingSharesCount: number;
+  /** Inicio del periodo del resumen (yyyy-MM-dd): la última nómina si periodFromPayday, si no el día 1 del mes. */
+  periodStart: string;
+  periodFromPayday: boolean;
+  /** Patrimonio justo antes de ese periodo, para la diferencia «de nómina a nómina». */
+  netWorthAtPeriodStartCents: number;
 }
 
 export interface FinanceAffordInput {
@@ -687,6 +692,8 @@ export interface FinanceAffordInput {
   months?: number | null;
   interestRatePct?: number | null;
   bufferMonths?: number | null;
+  /** Cuenta de la que saldría el dinero; sin ella, todo el dinero disponible. */
+  accountId?: number | null;
 }
 export interface FinanceAffordResultDto {
   verdict: "yes" | "tight" | "no";
@@ -703,4 +710,7 @@ export interface FinanceAffordResultDto {
   monthsToSave: number | null;
   debtRatioPct: number | null;
   monthsOfData: number;
+  accountName?: string | null;
+  /** Lo que quedaría en esa cuenta tras pagarlo al contado. */
+  accountAfterCents?: number | null;
 }

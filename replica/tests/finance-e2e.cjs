@@ -330,6 +330,42 @@ async function step(name, fn) {
     await page.locator(".fin-hero .fin-hero-num", { hasText: /\d/ }).waitFor();
   });
 
+  await step("F15 nómina: el resumen va de nómina a nómina", async () => {
+    const d = new Date(Date.now() - 5 * 86400000);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    await page.getByRole("button", { name: "Recurrentes", exact: true }).click();
+    await page.getByRole("button", { name: "+ Recurrente" }).click();
+    await page.locator(".fin-modal").getByRole("button", { name: "Ingreso", exact: true }).click();
+    await page.getByLabel("Nombre").fill("Nómina");
+    await page.getByLabel("Importe", { exact: true }).fill("2000");
+    await page.getByLabel("Categoría").selectOption({ label: "💼 Nómina" });
+    await page.getByLabel("Próxima fecha").fill(iso);
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.locator(".fin-row", { hasText: "Nómina" }).waitFor();
+    await page.getByRole("button", { name: "Resumen", exact: true }).click();
+    const day = String(d.getDate());
+    await page.locator(".fin-delta", { hasText: "desde la nómina del " + day }).waitFor();
+    await page.locator(".fin-month h3", { hasText: "Desde la nómina del " + day }).waitFor();
+    // La nómina entró hace 5 días: el periodo la incluye.
+    const monthText = await page.locator(".fin-month").innerText();
+    assert.match(monthText, /Ingresos\s+20\d\d\D/, "texto: " + JSON.stringify(monthText));
+    await shot("e2e-12-nomina");
+  });
+
+  await step("F16 ¿me lo puedo permitir? desde una cuenta concreta", async () => {
+    await page.getByRole("button", { name: "Simular", exact: true }).click();
+    const card = page.locator(".fin-afford");
+    await card.getByLabel("¿Cuánto cuesta?").fill("5000");
+    await card.getByLabel("¿De qué cuenta sale?").selectOption({ index: 2 });
+    await card.getByRole("button", { name: "Comprobar" }).click();
+    await card.locator(".fin-verdict", { hasText: "No te llega en Hucha" }).waitFor();
+    assert.match(await card.locator(".fin-verdict").innerText(), /Con el resto de tus cuentas sí llegarías/);
+    await shot("e2e-13-afford-cuenta");
+    await card.getByLabel("¿Cuánto cuesta?").fill("50");
+    await card.getByRole("button", { name: "Comprobar" }).click();
+    await card.locator(".fin-verdict", { hasText: "Saldría de Hucha" }).waitFor();
+  });
+
   await step("sin errores de JavaScript", async () => assert.deepEqual(errors, []));
 
   await browser.close();
