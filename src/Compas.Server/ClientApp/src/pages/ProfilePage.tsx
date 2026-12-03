@@ -5,6 +5,7 @@ import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ConnectorCard } from "../components/ConnectorCard";
 import { NotificationsCard } from "../components/NotificationsCard";
+import { GoogleCalendarCard } from "../components/GoogleCalendarCard";
 import { useApiData } from "../hooks/useApiData";
 import { mealsApi, profileApi } from "../api";
 import type {
@@ -76,6 +77,7 @@ export function ProfilePage() {
         </div>
       )}
 
+      <GoogleCalendarCard onSynced={() => {}} />
       <NotificationsCard />
       <ConnectorCard />
     </main>

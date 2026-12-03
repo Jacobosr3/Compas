@@ -1,9 +1,10 @@
 import { NavLink } from "react-router-dom";
 
-/** Pestañas de la sección Perfil: el perfil y lo que cuelga de él (comidas). */
+/** Pestañas de la sección Perfil: el perfil y lo que cuelga de él (comidas y agenda). */
 const tabs = [
   { to: "/perfil", label: "Perfil" },
   { to: "/comidas", label: "Comidas" },
+  { to: "/agenda", label: "Agenda" },
 ];
 
 export function ProfileTabs() {

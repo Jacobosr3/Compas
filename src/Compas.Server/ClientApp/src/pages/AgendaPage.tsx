@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Topbar } from "../components/Topbar";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ConnectionBanner } from "../components/ConnectionBanner";
-import { GoogleCalendarCard } from "../components/GoogleCalendarCard";
+import { ProfileTabs } from "../components/ProfileTabs";
 import { WeekCalendar } from "../components/WeekCalendar";
 import { EventModal } from "../components/EventModal";
 import { useApiData } from "../hooks/useApiData";
@@ -209,9 +209,8 @@ export function AgendaPage() {
   return (
     <main className="main">
       <Topbar title="Agenda" subtitle="Eventos fijos que el planificador siempre respeta" status={status} onRefresh={reload} />
+      <ProfileTabs />
       {status === "error" && <ConnectionBanner message={error || ""} />}
-
-      <GoogleCalendarCard onSynced={reload} />
 
       <div className="section-head">
         <h2>{view === "day" ? "Eventos del día" : "Semana"}</h2>

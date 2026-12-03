@@ -100,7 +100,7 @@ export function GoogleCalendarCard({ onSynced }: { onSynced: () => void }) {
     setBusy("connect");
     setNotice(null);
     try {
-      const { url } = await googleApi.connect(window.location.origin + "/agenda");
+      const { url } = await googleApi.connect(window.location.origin + "/perfil");
       window.location.href = url;
     } catch (err) {
       setBusy(null);

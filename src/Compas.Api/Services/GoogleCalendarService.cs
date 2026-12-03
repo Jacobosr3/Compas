@@ -805,6 +805,6 @@ public class GoogleCalendarService
             && (uri.Host is "localhost" or "127.0.0.1" or "[::1]" || IsPublicClientHost(uri.Host)))
             return uri.GetLeftPart(UriPartial.Path);
 
-        return _options.DefaultClientUrl.TrimEnd('/') + (purpose == GoogleOAuthPurpose.SignIn ? "/" : "/agenda");
+        return _options.DefaultClientUrl.TrimEnd('/') + (purpose == GoogleOAuthPurpose.SignIn ? "/" : "/perfil");
     }
 }
