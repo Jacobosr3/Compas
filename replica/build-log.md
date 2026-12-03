@@ -105,3 +105,6 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
   categoría, o «Origen → Destino»). `GET /api/quick/expense/options?kind=` devuelve las opciones de cada tipo, para un
   atajo lineal: tipo → importe → opción → enviar. El de Apple Pay sigue igual (sin `kind` = gasto).
 - Probado con curl: los cuatro tipos, saldos y participaciones correctos, errores de tipo y de mismo origen/destino.
+- Elegir cuenta en el atajo: `GET /api/quick/expense/accounts` (la última usada primero) y
+  `options?kind=…&account=…` devuelve solo destinos en transferencias e inversiones. Un par «Origen → Destino» en
+  `target` sigue funcionando y manda sobre `account`. Probado con curl (saldos correctos).

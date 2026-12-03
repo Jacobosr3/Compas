@@ -41,7 +41,8 @@ export function ExpenseShortcutSection({ onCreated }: { onCreated: () => void })
   const fields: [string, string, string][] = created
     ? [
         ["url", "Dirección para apuntar (POST)", url],
-        ["opts", "Opciones según el tipo (GET)", url + "/options?kind="],
+        ["accs", "Lista de cuentas (GET)", url + "/accounts"],
+        ["opts", "Opciones según el tipo y la cuenta (GET)", url + "/options?kind="],
         ["auth", "Cabecera Authorization", auth],
       ]
     : [];
@@ -97,16 +98,18 @@ export function ExpenseShortcutSection({ onCreated }: { onCreated: () => void })
             <b>Solicitar entrada</b> → tipo <i>Número</i> con decimales, «¿Cuánto?».
           </li>
           <li>
-            <b>Obtener contenido de URL</b> → las <i>opciones según el tipo</i> con el <i>Elemento elegido</i> pegado al final de la
-            dirección; GET; cabecera <code>Authorization</code>. Devuelve las categorías, o «Origen → Destino» en transferencias e inversiones.
+            <b>Obtener contenido de URL</b> → la <i>lista de cuentas</i>; GET; cabecera <code>Authorization</code>. <b>Dividir texto</b> por
+            nuevas líneas y <b>Elegir de la lista</b> («¿Qué cuenta?»; la última usada sale primera).
           </li>
           <li>
-            <b>Dividir texto</b> por <i>saltos de línea</i> y <b>Elegir de la lista</b> («¿Categoría o destino?»).
+            <b>Obtener contenido de URL</b> → las <i>opciones</i>: la dirección acaba en <code>kind=</code>, detrás el tipo elegido, luego{" "}
+            <code>&amp;account=</code> y la cuenta elegida; GET; la misma cabecera. Devuelve las categorías, o los destinos en
+            transferencias e inversiones. <b>Dividir texto</b> y <b>Elegir de la lista</b> («¿Categoría o destino?»).
           </li>
           <li>
             <b>Obtener contenido de URL</b> → la <i>dirección para apuntar</i>; POST; la misma cabecera; cuerpo <i>JSON</i> con{" "}
-            <code>kind</code> = el tipo elegido, <code>amount</code> = el número y <code>target</code> = la opción elegida (opcional:{" "}
-            <code>note</code>).
+            <code>kind</code> = el tipo, <code>amount</code> = el número, <code>account</code> = la cuenta y <code>target</code> = la opción
+            elegida (opcional: <code>note</code>).
           </li>
           <li>
             <b>Mostrar notificación</b> con el contenido de la URL: «Apuntado: 12,50 € en Supermercado · Banco», «Transferencia: 100,00 € de

@@ -50,19 +50,19 @@ public class QuickExpenseController : ControllerBase
 
     /// <summary>Categorías de gasto, una por línea (para «Elegir de la lista» en el atajo).</summary>
     [HttpGet("expense/categories")]
-    public Task<IActionResult> Categories(CancellationToken ct) => Options("gasto", ct);
+    public Task<IActionResult> Categories(CancellationToken ct) => Options("gasto", null, ct);
 
     /// <summary>
-    /// Opciones del segundo paso según el tipo (gasto, ingreso, transferencia, inversión), una por línea:
-    /// categorías, o «Origen → Destino» para transferencias y aportaciones.
+    /// Opciones según el tipo (gasto, ingreso, transferencia, inversión), una por línea: categorías; con <c>account</c>,
+    /// las cuentas de destino o las inversiones; sin ella, «Origen → Destino».
     /// </summary>
     [HttpGet("expense/options")]
-    public async Task<IActionResult> Options([FromQuery] string? kind, CancellationToken ct)
+    public async Task<IActionResult> Options([FromQuery] string? kind, [FromQuery] string? account, CancellationToken ct)
     {
         if (!await AuthorizeAsync(ct)) return Text(Unauthorized401, 401);
         try
         {
-            var list = await _finance.QuickOptionsAsync(kind, ct);
+            var list = await _finance.QuickOptionsAsync(kind, account, ct);
             if (list.Count == 0)
             {
                 var k = FinanceService.QuickKind(kind);

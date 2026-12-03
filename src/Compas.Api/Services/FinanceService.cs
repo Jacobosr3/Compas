@@ -526,10 +526,10 @@ public class FinanceService
         _db.FinanceAccounts.AsNoTracking().Where(a => !a.IsArchived).OrderBy(a => a.SortOrder).ThenBy(a => a.Id).ToListAsync(ct);
 
     /// <summary>
-    /// Opciones del segundo paso del atajo según el tipo: categorías de gasto o de ingreso, «Cuenta → Cuenta» para
-    /// transferencias o «Cuenta → Inversión» para aportaciones. El atajo las muestra en «Elegir de la lista».
+    /// Opciones del atajo según el tipo: categorías de gasto o de ingreso; en transferencias, las otras cuentas, y en
+    /// aportaciones, las inversiones. Si no se indica la cuenta de origen, se devuelven pares «Origen → Destino».
     /// </summary>
-    public async Task<List<string>> QuickOptionsAsync(string? kind, CancellationToken ct)
+    public async Task<List<string>> QuickOptionsAsync(string? kind, string? account, CancellationToken ct)
     {
         var k = QuickKind(kind);
         if (k is "expense" or "income")
@@ -538,13 +538,26 @@ public class FinanceService
             return await _db.FinanceCategories.AsNoTracking().Where(c => c.Kind == k && !c.IsArchived).OrderBy(c => c.Name).Select(c => c.Name).ToListAsync(ct);
         }
         var accounts = await ActiveAccountsAsync(ct);
+        var origin = ByName(accounts, a => a.Name, account);
+        if (!string.IsNullOrWhiteSpace(account) && origin is null) throw new ArgumentException($"No hay ninguna cuenta llamada «{account.Trim()}».");
         if (k == "transfer")
-            return accounts.SelectMany(a => accounts.Where(b => b.Id != a.Id).Select(b => a.Name + Arrow + b.Name)).ToList();
+            return origin is not null
+                ? accounts.Where(b => b.Id != origin.Id).Select(b => b.Name).ToList()
+                : accounts.SelectMany(a => accounts.Where(b => b.Id != a.Id).Select(b => a.Name + Arrow + b.Name)).ToList();
         var holdings = await _db.FinanceHoldings.AsNoTracking().OrderBy(h => h.Name).ToListAsync(ct);
-        return accounts.SelectMany(a => holdings.Select(h => a.Name + Arrow + h.Name)).ToList();
+        return origin is not null
+            ? holdings.Select(h => h.Name).ToList()
+            : accounts.SelectMany(a => holdings.Select(h => a.Name + Arrow + h.Name)).ToList();
     }
 
-    public async Task<List<string>> QuickAccountsAsync(CancellationToken ct) => (await ActiveAccountsAsync(ct)).Select(a => a.Name).ToList();
+    /// <summary>Cuentas activas para el atajo; la del último movimiento va primero, para elegirla de un toque.</summary>
+    public async Task<List<string>> QuickAccountsAsync(CancellationToken ct)
+    {
+        var accounts = await ActiveAccountsAsync(ct);
+        var lastId = await _db.FinanceTransactions.AsNoTracking().Where(t => t.HoldingUnits == null)
+            .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Select(t => (int?)t.AccountId).FirstOrDefaultAsync(ct);
+        return accounts.OrderBy(a => a.Id == lastId ? 0 : 1).Select(a => a.Name).ToList();
+    }
 
     private static T? ByName<T>(IEnumerable<T> items, Func<T, string> name, string? wanted) where T : class
     {
@@ -556,7 +569,7 @@ public class FinanceService
 
     /// <summary>
     /// Apunta un movimiento desde el atajo (gasto, ingreso, transferencia o aportación a inversión).
-    /// <c>Target</c> es lo elegido en la lista de opciones: la categoría, o «Origen → Destino».
+    /// <c>Target</c> es lo elegido en la lista de opciones: la categoría, el destino, o «Origen → Destino».
     /// En gastos e ingresos sin categoría se usa la del último movimiento con el mismo concepto/comercio (y, en gastos, el nombre del comercio).
     /// La cuenta, por nombre o la del último movimiento de ese tipo.
     /// </summary>
@@ -575,10 +588,12 @@ public class FinanceService
         string? from = q.Account, to = q.To;
         if (q.Target is { } target && target.Contains('→'))
         {
+            // El par elegido en la lista manda sobre los campos sueltos.
             var parts = target.Split('→', 2);
-            from ??= parts[0].Trim();
-            to ??= parts[1].Trim();
+            from = parts[0].Trim();
+            to = parts[1].Trim();
         }
+        else if (kind is "transfer" or "investment" && !string.IsNullOrWhiteSpace(q.Target)) to ??= q.Target;
         FinanceAccount? named = ByName(accounts, a => a.Name, from);
         if (!string.IsNullOrWhiteSpace(from) && named is null) throw new ArgumentException($"No hay ninguna cuenta llamada «{from.Trim()}».");
 
