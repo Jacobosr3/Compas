@@ -6,7 +6,8 @@ import { ConfirmModal } from "../../components/ConfirmModal";
 import { toDateInputValue } from "../../utils/format";
 import { fmtEur, fmtSigned } from "../../utils/money";
 import { Empty, FinModal, FormActions, MoneyField } from "./parts";
-import { FREQUENCIES, FREQ_EVERY, fmtShortDate, useSaver } from "./helpers";
+import { SharesChecklist, SharesEditor } from "./Shares";
+import { FREQUENCIES, FREQ_EVERY, fmtShortDate, newShareDraft, sharesFromDrafts, useSaver, type ShareDraft } from "./helpers";
 
 /** Gastos e ingresos fijos que se apuntan solos al llegar su fecha (nómina, alquiler, suscripciones…). */
 export function RecurringTab({
@@ -21,6 +22,8 @@ export function RecurringTab({
   onChanged: () => void;
 }) {
   const list = useApiData(() => financeApi.recurrings(), [version]);
+  const [showPaid, setShowPaid] = useState(false);
+  const owed = useApiData(() => financeApi.shares({ all: showPaid }), [version, showPaid]);
   const [editing, setEditing] = useState<FinanceRecurringDto | "new" | null>(null);
   const items = list.data ?? [];
   const active = items.filter((r) => r.isActive);
@@ -53,6 +56,29 @@ export function RecurringTab({
         </section>
       )}
 
+      {owed.data && (owed.data.length > 0 || showPaid) && (
+        <section className="card fin-owed-card">
+          <h3>
+            Por cobrar
+            <button className="link-btn" onClick={() => setShowPaid(!showPaid)}>
+              {showPaid ? "Solo pendientes" : "Ver cobrados"}
+            </button>
+          </h3>
+          <p className="fin-hint fin-hint-top">Marca a quien ya te ha pagado su parte: se apunta como ingreso en la cuenta del gasto.</p>
+          {owed.data.length === 0 ? (
+            <p className="empty-mini">Nadie te debe nada.</p>
+          ) : (
+            <SharesChecklist
+              items={owed.data}
+              onChanged={() => {
+                owed.reload();
+                onChanged();
+              }}
+            />
+          )}
+        </section>
+      )}
+
       {list.status === "ok" && items.length === 0 && (
         <Empty action={accounts.length > 0 ? <button className="btn-primary" onClick={() => setEditing("new")}>Añadir recurrente</button> : undefined}>
           {accounts.length === 0 ? "Crea primero una cuenta en Patrimonio." : "Añade la nómina, el alquiler, el gimnasio o las suscripciones y olvídate de apuntarlos cada mes."}
@@ -69,11 +95,12 @@ export function RecurringTab({
                 </span>
                 <span className="fin-row-main">
                   <span className="fin-row-title">
-                    {r.name} {!r.isActive && <span className="fin-tag">en pausa</span>}
+                    {r.name} {r.shares.length > 0 && <span className="fin-tag">compartido</span>} {!r.isActive && <span className="fin-tag">en pausa</span>}
                   </span>
                   <span className="fin-row-meta">
                     {FREQ_EVERY[r.frequency]} · {r.accountName}
                     {r.isActive && ` · próximo ${fmtShortDate(r.nextDate)}`}
+                    {r.shares.length > 0 && ` · compartido con ${r.shares.map((x) => x.name).join(", ")} · tu parte ${fmtEur(r.myShareCents)}`}
                   </span>
                 </span>
                 <span className="fin-row-end">
@@ -123,6 +150,10 @@ function RecurringModal({
   const [frequency, setFrequency] = useState<FinanceFrequency>(recurring?.frequency ?? "monthly");
   const [nextDate, setNextDate] = useState(recurring?.nextDate ?? toDateInputValue(new Date()));
   const [isActive, setIsActive] = useState(recurring?.isActive ?? true);
+  const [shared, setShared] = useState((recurring?.shares.length ?? 0) > 0);
+  const [shares, setShares] = useState<ShareDraft[]>(() =>
+    recurring?.shares.length ? recurring.shares.map((x) => newShareDraft(x.name, x.amountCents)) : [newShareDraft()],
+  );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { saving, error, setError, run } = useSaver();
   const cats = categories.filter((c) => c.kind === kind && (!c.isArchived || c.id === recurring?.categoryId));
@@ -132,7 +163,17 @@ function RecurringModal({
     e.preventDefault();
     if (!name.trim()) return setError("Ponle un nombre.");
     if (!amount || amount <= 0) return setError("Escribe un importe mayor que 0.");
-    const input = { name: name.trim(), kind, amountCents: amount, accountId, categoryId, frequency, nextDate, isActive };
+    let shareList: { name: string; amountCents: number }[] = [];
+    if (kind === "expense" && shared) {
+      try {
+        shareList = sharesFromDrafts(shares);
+      } catch (err) {
+        return setError((err as Error).message);
+      }
+      if (shareList.length === 0) return setError("Añade al menos una persona o desmarca «Gasto compartido».");
+      if (shareList.reduce((s, x) => s + x.amountCents, 0) > amount) return setError("Entre todos pagan más que el gasto completo.");
+    }
+    const input = { name: name.trim(), kind, amountCents: amount, accountId, categoryId, frequency, nextDate, isActive, shares: shareList };
     run(() => (recurring ? financeApi.updateRecurring(recurring.id, input) : financeApi.createRecurring(input)), () => {
       onSaved();
       onClose();
@@ -198,6 +239,17 @@ function RecurringModal({
             </select>
           </div>
         </div>
+        {kind === "expense" && (
+          <div className="field">
+            <label className="fin-check fin-check-strong">
+              <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> Gasto compartido
+            </label>
+            {shared && <SharesEditor totalCents={amount} shares={shares} onChange={setShares} />}
+            {shared && recurring && recurring.shares.length > 0 && (
+              <p className="fin-hint">Los cambios en el reparto se aplican a los próximos cargos, no a los ya registrados.</p>
+            )}
+          </div>
+        )}
         <div className="field">
           <label htmlFor="r-next">Próxima fecha</label>
           <input id="r-next" type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} required />

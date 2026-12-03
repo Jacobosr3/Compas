@@ -171,6 +171,21 @@ export function OverviewTab({
           )}
         </section>
 
+        {data.pendingSharesCount > 0 && (
+          <section className="card fin-owed-mini">
+            <h3>
+              Te deben
+              <button className="link-btn" onClick={() => onGo("recurrentes")}>
+                Marcar cobros ›
+              </button>
+            </h3>
+            <div className="fin-hero-num small">{fmtEur(data.pendingSharesCents)}</div>
+            <p className="fin-hint">
+              {data.pendingSharesCount} {data.pendingSharesCount === 1 ? "parte pendiente" : "partes pendientes"} de gastos compartidos.
+            </p>
+          </section>
+        )}
+
         <section className="card">
           <h3>
             Próximos 30 días

@@ -446,3 +446,48 @@
   .fin-skeleton,
   .fin-verdict { animation: none; }
 }
+
+/* ---- gastos compartidos ---- */
+.field .fin-check { display: flex; margin-bottom: 8px; }
+.field .fin-check input { width: auto; padding: 0; flex: none; }
+.fin-check-strong { color: var(--text); font-weight: 500; margin-bottom: 8px; }
+.fin-shares { display: grid; gap: 8px; }
+.fin-share-row { display: grid; grid-template-columns: minmax(0, 1fr) 8.5em 36px; gap: 8px; align-items: center; }
+.fin-share-row input {
+  width: 100%;
+  background: var(--color-canvas);
+  border: 1px solid transparent;
+  border-radius: var(--radius-inputs);
+  padding: 8px 12px;
+  color: var(--text);
+  font-size: 14px;
+}
+.fin-share-row input:focus { outline: none; border-color: var(--line); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25); }
+.fin-share-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.fin-hint.neg { color: var(--color-ember); }
+.fin-owed-card { margin-bottom: 16px; }
+.fin-owed { display: grid; gap: 12px; }
+.fin-owed-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); margin: 0 4px 4px; }
+.fin-owed-head b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.fin-owed ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.fin-owed-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: var(--radius-nested);
+  background: var(--color-canvas);
+  cursor: pointer;
+  font-size: 14px;
+}
+.fin-owed-row input { width: 18px; height: 18px; accent-color: var(--color-ok); flex-shrink: 0; }
+.fin-owed-name { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-owed-state { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.fin-owed-row b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fin-owed-row.paid .fin-owed-name,
+.fin-owed-row.paid b { color: var(--muted); text-decoration: line-through; }
+.fin-owed-row.paid .fin-owed-state { color: var(--color-ok); }
+@media (max-width: 720px) {
+  .fin-share-row { grid-template-columns: minmax(0, 1fr) 7em 36px; }
+  .fin-owed-state { display: none; }
+}

@@ -37,10 +37,21 @@ public record FinanceBudgetInput(int CategoryId, long MonthlyLimitCents);
 public record FinanceRecurringDto(
     int Id, string Name, long AmountCents, string Kind, int AccountId, string AccountName,
     int? CategoryId, string? CategoryName, string? CategoryColor, string? CategoryEmoji,
-    string Frequency, int AnchorDay, string NextDate, bool IsActive, long MonthlyEquivalentCents);
+    string Frequency, int AnchorDay, string NextDate, bool IsActive, long MonthlyEquivalentCents,
+    List<FinanceShareInput> Shares, long MyShareCents);
+
+/// <summary>Persona con la que se comparte un gasto y lo que le toca pagar.</summary>
+public record FinanceShareInput(string Name, long AmountCents);
+
+/// <summary>Lo que te debe una persona de un gasto compartido ya registrado.</summary>
+public record FinanceShareItemDto(
+    int Id, int TransactionId, string Name, long AmountCents,
+    string Date, string Concept, int? RecurringId, int AccountId, string AccountName,
+    bool Paid, int? PaidTransactionId, string? PaidDate);
 
 public record FinanceRecurringInput(
-    string Name, long AmountCents, string Kind, int AccountId, int? CategoryId, string Frequency, string NextDate, bool? IsActive);
+    string Name, long AmountCents, string Kind, int AccountId, int? CategoryId, string Frequency, string NextDate, bool? IsActive,
+    List<FinanceShareInput>? Shares = null);
 
 public record FinanceDebtDto(
     int Id, string Name, long OutstandingCents, double InterestRatePct, long MonthlyPaymentCents, string? Notes,
@@ -72,7 +83,9 @@ public record FinanceOverviewDto(
     List<FinanceUpcomingDto> Upcoming,
     List<FinanceHistoryPointDto> History,
     List<FinanceCategorySpendDto> MonthByCategory,
-    int RecurringPosted);
+    int RecurringPosted,
+    long PendingSharesCents,
+    int PendingSharesCount);
 
 /// <summary>Mode: cash (pago de una vez) o financed (a plazos, con Months e InterestRatePct).</summary>
 public record FinanceAffordInput(long PriceCents, string Mode, int? Months, double? InterestRatePct, int? BufferMonths);

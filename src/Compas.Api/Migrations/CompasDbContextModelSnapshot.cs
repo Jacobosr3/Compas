@@ -476,6 +476,33 @@ namespace Compas.Api.Migrations
                     b.ToTable("FinanceRecurrings");
                 });
 
+            modelBuilder.Entity("Compas.Api.Models.FinanceRecurringShare", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AmountCents")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RecurringId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecurringId");
+
+                    b.ToTable("FinanceRecurringShares");
+                });
+
             modelBuilder.Entity("Compas.Api.Models.FinanceTransaction", b =>
                 {
                     b.Property<int>("Id")
@@ -536,6 +563,40 @@ namespace Compas.Api.Migrations
                     b.HasIndex("UserId", "Date");
 
                     b.ToTable("FinanceTransactions");
+                });
+
+            modelBuilder.Entity("Compas.Api.Models.FinanceTransactionShare", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AmountCents")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PaidTransactionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TransactionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaidTransactionId");
+
+                    b.HasIndex("TransactionId");
+
+                    b.HasIndex("UserId", "PaidTransactionId");
+
+                    b.ToTable("FinanceTransactionShares");
                 });
 
             modelBuilder.Entity("Compas.Api.Models.GoogleAccount", b =>
@@ -1150,6 +1211,17 @@ namespace Compas.Api.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("Compas.Api.Models.FinanceRecurringShare", b =>
+                {
+                    b.HasOne("Compas.Api.Models.FinanceRecurring", "Recurring")
+                        .WithMany("Shares")
+                        .HasForeignKey("RecurringId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Recurring");
+                });
+
             modelBuilder.Entity("Compas.Api.Models.FinanceTransaction", b =>
                 {
                     b.HasOne("Compas.Api.Models.FinanceAccount", "Account")
@@ -1178,6 +1250,24 @@ namespace Compas.Api.Migrations
                     b.Navigation("Category");
 
                     b.Navigation("TransferAccount");
+                });
+
+            modelBuilder.Entity("Compas.Api.Models.FinanceTransactionShare", b =>
+                {
+                    b.HasOne("Compas.Api.Models.FinanceTransaction", "PaidTransaction")
+                        .WithMany()
+                        .HasForeignKey("PaidTransactionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Compas.Api.Models.FinanceTransaction", "Transaction")
+                        .WithMany("Shares")
+                        .HasForeignKey("TransactionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PaidTransaction");
+
+                    b.Navigation("Transaction");
                 });
 
             modelBuilder.Entity("Compas.Api.Models.PlanEntry", b =>
@@ -1220,6 +1310,16 @@ namespace Compas.Api.Migrations
                     b.Navigation("Parent");
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("Compas.Api.Models.FinanceRecurring", b =>
+                {
+                    b.Navigation("Shares");
+                });
+
+            modelBuilder.Entity("Compas.Api.Models.FinanceTransaction", b =>
+                {
+                    b.Navigation("Shares");
                 });
 
             modelBuilder.Entity("Compas.Api.Models.PlanRun", b =>

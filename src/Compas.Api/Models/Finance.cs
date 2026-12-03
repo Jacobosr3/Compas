@@ -57,6 +57,8 @@ public class FinanceTransaction : IUserOwned
     /// <summary>Huella de la fila importada desde CSV, para no importar dos veces lo mismo.</summary>
     public string? ImportHash { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>Partes que te deben otras personas de este gasto (solo en gastos compartidos).</summary>
+    public List<FinanceTransactionShare> Shares { get; set; } = [];
 }
 
 /// <summary>Límite de gasto mensual de una categoría.</summary>
@@ -90,6 +92,8 @@ public class FinanceRecurring : IUserOwned
     public DateTime NextDate { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>Si es un gasto compartido: con quién y cuánto le toca a cada uno.</summary>
+    public List<FinanceRecurringShare> Shares { get; set; } = [];
 }
 
 /// <summary>Deuda (préstamo, hipoteca, tarjeta): resta del patrimonio lo que queda por pagar.</summary>
@@ -121,4 +125,31 @@ public class FinanceHolding : IUserOwned
     /// <summary>Precio actual de una unidad, en euros.</summary>
     public decimal UnitPrice { get; set; }
     public DateTime PriceUpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Persona con la que se comparte un gasto recurrente y lo que le toca pagar cada vez.</summary>
+public class FinanceRecurringShare : IUserOwned
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    public int RecurringId { get; set; }
+    public FinanceRecurring? Recurring { get; set; }
+    public string Name { get; set; } = "";
+    public long AmountCents { get; set; }
+}
+
+/// <summary>
+/// Lo que una persona te debe de un gasto compartido ya registrado. Al marcarlo como cobrado se crea un ingreso
+/// (<see cref="PaidTransactionId"/>) en la misma cuenta; si se borra ese ingreso, vuelve a quedar pendiente.
+/// </summary>
+public class FinanceTransactionShare : IUserOwned
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    public int TransactionId { get; set; }
+    public FinanceTransaction? Transaction { get; set; }
+    public string Name { get; set; } = "";
+    public long AmountCents { get; set; }
+    public int? PaidTransactionId { get; set; }
+    public FinanceTransaction? PaidTransaction { get; set; }
 }

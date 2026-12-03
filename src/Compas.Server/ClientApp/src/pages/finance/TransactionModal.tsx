@@ -4,6 +4,8 @@ import type { FinanceAccountDto, FinanceCategoryDto, FinanceTransactionDto, Fina
 import { toDateInputValue } from "../../utils/format";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { FinModal, FormActions, MoneyField } from "./parts";
+import { SharesChecklist } from "./Shares";
+import { useApiData } from "../../hooks/useApiData";
 import { useSaver } from "./helpers";
 
 const KINDS: { value: FinanceTxKind; label: string }[] = [
@@ -40,6 +42,8 @@ export function TransactionModal({
   const [note, setNote] = useState(tx?.note ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { saving, error, setError, run } = useSaver();
+  // Si es un gasto compartido ya registrado: quién te debe su parte.
+  const shares = useApiData(() => (tx && tx.kind === "expense" ? financeApi.shares({ transactionId: tx.id }) : Promise.resolve([])), [tx?.id]);
 
   const cats = categories.filter((c) => c.kind === kind && (!c.isArchived || c.id === tx?.categoryId));
 
@@ -152,6 +156,20 @@ export function TransactionModal({
           <label htmlFor="tx-note">Concepto</label>
           <input id="tx-note" value={note} maxLength={300} placeholder="Opcional" onChange={(e) => setNote(e.target.value)} />
         </div>
+
+        {shares.data && shares.data.length > 0 && (
+          <div className="field">
+            <label>Compartido: te deben</label>
+            <SharesChecklist
+              items={shares.data}
+              grouped={false}
+              onChanged={() => {
+                shares.reload();
+                onSaved();
+              }}
+            />
+          </div>
+        )}
 
         {tx?.recurringId && <p className="fin-hint">Lo registró un recurrente. Si cambias la fecha dejará de estar ligado a él.</p>}
 

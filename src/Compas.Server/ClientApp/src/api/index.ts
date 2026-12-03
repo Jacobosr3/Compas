@@ -54,6 +54,7 @@ import type {
   FinanceHoldingInput,
   FinanceAffordInput,
   FinanceAffordResultDto,
+  FinanceShareItemDto,
 } from "./types";
 
 export const authApi = {
@@ -261,6 +262,17 @@ export const financeApi = {
   createRecurring: (input: FinanceRecurringInput) => api.post<FinanceRecurringDto>(`${F}/recurrings`, input),
   updateRecurring: (id: number, input: FinanceRecurringInput) => api.put<FinanceRecurringDto>(`${F}/recurrings/${id}`, input),
   deleteRecurring: (id: number) => api.delete<void>(`${F}/recurrings/${id}`),
+
+  /** Lo que te deben de gastos compartidos (pendiente; con `all` también lo cobrado), o el de un movimiento. */
+  shares: (opts: { all?: boolean; transactionId?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (opts.all) qs.set("all", "true");
+    if (opts.transactionId) qs.set("transactionId", String(opts.transactionId));
+    const s = qs.toString();
+    return api.get<FinanceShareItemDto[]>(`${F}/shares${s ? "?" + s : ""}`);
+  },
+  sharePaid: (id: number) => api.post<FinanceShareItemDto>(`${F}/shares/${id}/paid`),
+  shareUnpaid: (id: number) => api.delete<FinanceShareItemDto>(`${F}/shares/${id}/paid`),
 
   debts: () => api.get<FinanceDebtDto[]>(`${F}/debts`),
   createDebt: (input: FinanceDebtInput) => api.post<FinanceDebtDto>(`${F}/debts`, input),

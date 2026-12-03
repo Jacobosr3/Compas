@@ -21,3 +21,4 @@ Gestión de vivienda,patrimonio,could,yes,skip,sin descripción pública
 Importación con IA,importar,could,yes,skip,sin descripción pública
 Widget de iPhone,plataforma,should,yes,skip,PWA sin widgets nativos
 Precios de mercado automáticos,patrimonio,could,yes,skip,necesita proveedor y clave
+Gastos recurrentes compartidos con cobro por persona,recurrentes,should,no,yes,petición propia: no está en el original

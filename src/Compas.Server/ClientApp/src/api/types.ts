@@ -546,6 +546,29 @@ export interface FinanceRecurringDto {
   nextDate: string;
   isActive: boolean;
   monthlyEquivalentCents: number;
+  /** Personas con las que se comparte (vacío si no es compartido). */
+  shares: FinanceShareInput[];
+  /** Lo que pagas tú: el total menos las partes de los demás. */
+  myShareCents: number;
+}
+export interface FinanceShareInput {
+  name: string;
+  amountCents: number;
+}
+/** Lo que te debe una persona de un gasto compartido ya registrado. */
+export interface FinanceShareItemDto {
+  id: number;
+  transactionId: number;
+  name: string;
+  amountCents: number;
+  date: string;
+  concept: string;
+  recurringId: number | null;
+  accountId: number;
+  accountName: string;
+  paid: boolean;
+  paidTransactionId: number | null;
+  paidDate: string | null;
 }
 export interface FinanceRecurringInput {
   name: string;
@@ -556,6 +579,7 @@ export interface FinanceRecurringInput {
   frequency: FinanceFrequency;
   nextDate: string;
   isActive?: boolean | null;
+  shares?: FinanceShareInput[] | null;
 }
 
 export interface FinanceDebtDto {
@@ -637,6 +661,8 @@ export interface FinanceOverviewDto {
   history: FinanceHistoryPointDto[];
   monthByCategory: FinanceCategorySpendDto[];
   recurringPosted: number;
+  pendingSharesCents: number;
+  pendingSharesCount: number;
 }
 
 export interface FinanceAffordInput {

@@ -39,3 +39,13 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
   gestión de vivienda: no hay descripción pública ni API.
 - El histórico de patrimonio usa el valor actual de inversiones y deudas (no guardan historia).
 - Idea: herramienta MCP `get_finance_summary` para que Claude consulte tus finanzas.
+
+## Añadido después: gastos recurrentes compartidos
+- En un recurrente de gasto, «Gasto compartido» permite añadir personas y lo que le toca a cada una
+  (o repartir a partes iguales). Cada cargo resta el total de la cuenta y deja apuntado lo que debe cada persona.
+- Recurrentes → «Por cobrar»: lista por cargo con una casilla por persona. Al marcarla se crea un ingreso con
+  su parte en la cuenta del gasto; al desmarcarla se borra. También desde la ficha del movimiento.
+  El Resumen muestra «Te deben» cuando hay partes pendientes.
+- Tablas `FinanceRecurringShares` y `FinanceTransactionShares` (migración EF `AddFinanceShares`,
+  `scripts/add_finance_shares_postgres.sql`). Cambiar el reparto afecta solo a los cargos futuros.
+- E2E 16/16 (SQLite y Postgres 16 local).

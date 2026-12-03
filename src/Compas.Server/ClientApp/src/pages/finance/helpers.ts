@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { errorText } from "../../utils/errors";
+import { centsToInput, parseAmount } from "../../utils/money";
 import type { FinanceAccountType, FinanceFrequency, FinanceHoldingKind } from "../../api/types";
 
 // Etiquetas, formatos y utilidades compartidas por las pantallas de Finanzas.
@@ -62,5 +63,34 @@ export function useSaver() {
     }
   }
   return { saving, error, setError, run };
+}
+
+
+// ---- gastos compartidos ----
+
+export interface ShareDraft {
+  key: number;
+  name: string;
+  amountText: string;
+}
+
+let nextKey = 1;
+export const newShareDraft = (name = "", amountCents: number | null = null): ShareDraft => ({
+  key: nextKey++,
+  name,
+  amountText: amountCents == null ? "" : centsToInput(amountCents),
+});
+
+/** Convierte el borrador a lo que espera la API (o lanza un error legible). */
+export function sharesFromDrafts(drafts: ShareDraft[]) {
+  return drafts
+    .filter((d) => d.name.trim() || d.amountText.trim())
+    .map((d) => {
+      const name = d.name.trim();
+      const cents = parseAmount(d.amountText);
+      if (!name) throw new Error("Falta el nombre de alguna persona.");
+      if (!cents || cents <= 0) throw new Error(`Indica cuánto le toca a ${name}.`);
+      return { name, amountCents: Math.abs(cents) };
+    });
 }
 

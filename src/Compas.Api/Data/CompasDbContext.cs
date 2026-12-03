@@ -41,6 +41,8 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<FinanceRecurring> FinanceRecurrings => Set<FinanceRecurring>();
     public DbSet<FinanceDebt> FinanceDebts => Set<FinanceDebt>();
     public DbSet<FinanceHolding> FinanceHoldings => Set<FinanceHolding>();
+    public DbSet<FinanceRecurringShare> FinanceRecurringShares => Set<FinanceRecurringShare>();
+    public DbSet<FinanceTransactionShare> FinanceTransactionShares => Set<FinanceTransactionShare>();
 
     /// <summary>Claves de Data Protection (ver Program.cs): no pertenecen a ningún usuario.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -65,6 +67,8 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
 
         modelBuilder.Entity<TrainingSlot>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<FinanceAccount>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<FinanceRecurringShare>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<FinanceTransactionShare>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<FinanceCategory>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<FinanceTransaction>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<FinanceBudget>().HasQueryFilter(x => x.UserId == CurrentUserId);
@@ -164,6 +168,22 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
             e.Property(r => r.Frequency).IsRequired().HasMaxLength(10);
             e.HasOne(r => r.Account).WithMany().HasForeignKey(r => r.AccountId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(r => r.Category).WithMany().HasForeignKey(r => r.CategoryId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<FinanceRecurringShare>(e =>
+        {
+            e.HasIndex(x => x.RecurringId);
+            e.Property(x => x.Name).IsRequired().HasMaxLength(60);
+            e.HasOne(x => x.Recurring).WithMany(r => r.Shares).HasForeignKey(x => x.RecurringId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<FinanceTransactionShare>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.PaidTransactionId });
+            e.HasIndex(x => x.TransactionId);
+            e.HasIndex(x => x.PaidTransactionId);
+            e.Property(x => x.Name).IsRequired().HasMaxLength(60);
+            e.HasOne(x => x.Transaction).WithMany(t => t.Shares).HasForeignKey(x => x.TransactionId).OnDelete(DeleteBehavior.Cascade);
+            // Si se borra el ingreso del cobro, la parte vuelve a quedar pendiente.
+            e.HasOne(x => x.PaidTransaction).WithMany().HasForeignKey(x => x.PaidTransactionId).OnDelete(DeleteBehavior.SetNull);
         });
         modelBuilder.Entity<FinanceDebt>(e =>
         {

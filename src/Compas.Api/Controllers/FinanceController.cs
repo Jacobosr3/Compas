@@ -98,6 +98,15 @@ public class FinanceController : ControllerBase
     [HttpDelete("recurrings/{id:int}")]
     public Task<IActionResult> DeleteRecurring(int id, CancellationToken ct) => Delete(() => _fin.DeleteRecurringAsync(id, ct));
 
+    // gastos compartidos: lo que te deben y marcarlo como cobrado (crea un ingreso)
+    [HttpGet("shares")]
+    public Task<List<FinanceShareItemDto>> Shares([FromQuery] bool all = false, [FromQuery] int? transactionId = null, CancellationToken ct = default) =>
+        _fin.ListSharesAsync(all, transactionId, ct);
+    [HttpPost("shares/{id:int}/paid")]
+    public Task<ActionResult<FinanceShareItemDto>> SharePaid(int id, CancellationToken ct) => Run(() => _fin.MarkSharePaidAsync(id, ct));
+    [HttpDelete("shares/{id:int}/paid")]
+    public Task<ActionResult<FinanceShareItemDto>> ShareUnpaid(int id, CancellationToken ct) => Run(() => _fin.MarkShareUnpaidAsync(id, ct));
+
     // deudas
     [HttpGet("debts")]
     public Task<List<FinanceDebtDto>> Debts(CancellationToken ct) => _fin.ListDebtsAsync(ct);

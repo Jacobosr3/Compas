@@ -186,6 +186,35 @@ async function step(name, fn) {
     await page.locator(".fin-cat-chip", { hasText: "Mascotas" }).waitFor();
   });
 
+  await step("F10 recurrente compartido: reparto, cobro e ingreso", async () => {
+    await page.getByRole("button", { name: "Recurrentes", exact: true }).click();
+    await page.getByRole("button", { name: "+ Recurrente" }).click();
+    await page.getByLabel("Nombre").fill("Plataforma de series");
+    await page.getByLabel("Importe").fill("60");
+    await page.getByText("Gasto compartido").click();
+    await page.getByLabel("Nombre de la persona 1").fill("Ana");
+    await page.getByRole("button", { name: "+ Persona" }).click();
+    await page.getByLabel("Nombre de la persona 2").fill("Luis");
+    await page.getByRole("button", { name: "Repartir a partes iguales" }).click();
+    await page.getByText("Tu parte: 20,00").waitFor();
+    await shot("e2e-06-compartido");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    // La fecha por defecto es hoy: se registra ya y aparece en «Por cobrar».
+    const ana = page.locator(".fin-owed-row", { hasText: "Ana" });
+    await ana.waitFor();
+    assert.match(await page.locator(".fin-row", { hasText: "Plataforma de series" }).innerText(), /compartido con Ana, Luis/);
+    await ana.locator("input").check();
+    await shot("e2e-07-por-cobrar");
+    await page.getByRole("button", { name: "Movimientos", exact: true }).click();
+    await page.locator(".fin-tx", { hasText: "Ana · Plataforma de series" }).filter({ hasText: "+20,00" }).waitFor();
+    // El gasto se registró entero (60 €) y desde su ficha se puede desmarcar el cobro.
+    await page.locator(".fin-tx", { hasText: "Plataforma de series" }).filter({ hasText: "60,00" }).click();
+    await page.locator(".fin-modal .fin-owed-row", { hasText: "Ana" }).locator("input").uncheck();
+    await page.locator(".fin-modal .fin-owed-row:not(.paid)", { hasText: "Ana" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".fin-tx", { hasText: "Ana · Plataforma de series" }).waitFor({ state: "detached" });
+  });
+
   await step("sin errores de JavaScript", async () => assert.deepEqual(errors, []));
 
   await browser.close();

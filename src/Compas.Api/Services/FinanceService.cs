@@ -457,13 +457,38 @@ public class FinanceService
 
     // ---------------- recurrentes ----------------
 
-    private static FinanceRecurringDto ToDto(FinanceRecurring r) => new(
-        r.Id, r.Name, r.AmountCents, r.Kind, r.AccountId, r.Account?.Name ?? "", r.CategoryId, r.Category?.Name, r.Category?.Color, r.Category?.Emoji,
-        r.Frequency, r.AnchorDay, D(r.NextDate), r.IsActive, MonthlyEquivalent(r.AmountCents, r.Frequency));
+    private static FinanceRecurringDto ToDto(FinanceRecurring r)
+    {
+        var shares = r.Shares.OrderBy(s => s.Id).Select(s => new FinanceShareInput(s.Name, s.AmountCents)).ToList();
+        return new(
+            r.Id, r.Name, r.AmountCents, r.Kind, r.AccountId, r.Account?.Name ?? "", r.CategoryId, r.Category?.Name, r.Category?.Color, r.Category?.Emoji,
+            r.Frequency, r.AnchorDay, D(r.NextDate), r.IsActive, MonthlyEquivalent(r.AmountCents, r.Frequency),
+            shares, r.AmountCents - shares.Sum(s => s.AmountCents));
+    }
+
+    /// <summary>Valida las personas de un gasto compartido: nombre, importe positivo y que entre todas no pasen del total.</summary>
+    private static List<FinanceShareInput> ValidShares(List<FinanceShareInput>? shares, string kind, long total)
+    {
+        var list = (shares ?? []).Select(x => new FinanceShareInput((x.Name ?? "").Trim(), x.AmountCents)).ToList();
+        if (list.Count == 0) return list;
+        if (kind != "expense") throw new ArgumentException("Solo los gastos se pueden compartir.");
+        if (list.Count > 20) throw new ArgumentException("Como mucho 20 personas por gasto compartido.");
+        foreach (var x in list)
+        {
+            if (x.Name.Length == 0) throw new ArgumentException("Cada persona necesita un nombre.");
+            if (x.Name.Length > 60) throw new ArgumentException("Los nombres admiten como mucho 60 caracteres.");
+            if (x.AmountCents <= 0) throw new ArgumentException($"Indica cuánto le toca a {x.Name}.");
+        }
+        if (list.Select(x => x.Name.ToLowerInvariant()).Distinct().Count() != list.Count)
+            throw new ArgumentException("Hay nombres repetidos.");
+        if (list.Sum(x => x.AmountCents) > total)
+            throw new ArgumentException("Entre todos pagan más que el gasto completo.");
+        return list;
+    }
 
     public async Task<List<FinanceRecurringDto>> ListRecurringsAsync(CancellationToken ct)
     {
-        var list = await _db.FinanceRecurrings.AsNoTracking().Include(r => r.Account).Include(r => r.Category)
+        var list = await _db.FinanceRecurrings.AsNoTracking().Include(r => r.Account).Include(r => r.Category).Include(r => r.Shares)
             .OrderByDescending(r => r.IsActive).ThenBy(r => r.NextDate).ToListAsync(ct);
         return list.Select(ToDto).ToList();
     }
@@ -483,9 +508,10 @@ public class FinanceService
             if (c.Kind != kind) throw new ArgumentException("La categoría no es del mismo tipo (gasto o ingreso).");
             category = cat;
         }
+        var shares = ValidShares(input.Shares, kind, input.AmountCents);
         FinanceRecurring r;
         if (id is { } existing)
-            r = await _db.FinanceRecurrings.FirstOrDefaultAsync(x => x.Id == existing, ct) ?? throw new KeyNotFoundException();
+            r = await _db.FinanceRecurrings.Include(x => x.Shares).FirstOrDefaultAsync(x => x.Id == existing, ct) ?? throw new KeyNotFoundException();
         else
         {
             r = new FinanceRecurring();
@@ -500,9 +526,16 @@ public class FinanceService
         r.NextDate = next;
         r.AnchorDay = next.Day;
         if (input.IsActive is { } active) r.IsActive = active;
+        // Las personas solo afectan a los cargos futuros: los ya registrados conservan su reparto.
+        if (input.Shares is not null)
+        {
+            _db.FinanceRecurringShares.RemoveRange(r.Shares);
+            r.Shares = shares.Select(x => new FinanceRecurringShare { Name = x.Name, AmountCents = x.AmountCents }).ToList();
+        }
         await _db.SaveChangesAsync(ct);
         await MaterializeRecurringAsync(DateTime.Today, ct);
-        var saved = await _db.FinanceRecurrings.AsNoTracking().Include(x => x.Account).Include(x => x.Category).FirstAsync(x => x.Id == r.Id, ct);
+        var saved = await _db.FinanceRecurrings.AsNoTracking().Include(x => x.Account).Include(x => x.Category).Include(x => x.Shares)
+            .FirstAsync(x => x.Id == r.Id, ct);
         return ToDto(saved);
     }
 
@@ -522,7 +555,7 @@ public class FinanceService
     /// </summary>
     public async Task<int> MaterializeRecurringAsync(DateTime today, CancellationToken ct)
     {
-        var due = await _db.FinanceRecurrings.Where(r => r.IsActive && r.NextDate <= today).ToListAsync(ct);
+        var due = await _db.FinanceRecurrings.Include(r => r.Shares).Where(r => r.IsActive && r.NextDate <= today).ToListAsync(ct);
         if (due.Count == 0) return 0;
         var posted = 0;
         foreach (var r in due)
@@ -541,6 +574,8 @@ public class FinanceService
                 {
                     AccountId = r.AccountId, Date = d, AmountCents = r.AmountCents, Kind = r.Kind, CategoryId = r.CategoryId,
                     Note = r.Name, RecurringId = r.Id,
+                    // Gasto compartido: se registra entero y queda apuntado lo que debe cada persona.
+                    Shares = r.Shares.Select(x => new FinanceTransactionShare { Name = x.Name, AmountCents = x.AmountCents }).ToList(),
                 });
                 posted++;
             }
@@ -557,6 +592,67 @@ public class FinanceService
             return 0;
         }
         return posted;
+    }
+
+    // ---------------- gastos compartidos ----------------
+
+    private static FinanceShareItemDto ToDto(FinanceTransactionShare x) => new(
+        x.Id, x.TransactionId, x.Name, x.AmountCents,
+        D(x.Transaction!.Date), x.Transaction.Note ?? x.Transaction.Category?.Name ?? "Gasto compartido", x.Transaction.RecurringId,
+        x.Transaction.AccountId, x.Transaction.Account?.Name ?? "",
+        x.PaidTransactionId != null, x.PaidTransactionId, x.PaidTransaction is { } p ? D(p.Date) : null);
+
+    private IQueryable<FinanceTransactionShare> SharesQuery() => _db.FinanceTransactionShares
+        .Include(x => x.Transaction!).ThenInclude(t => t.Account)
+        .Include(x => x.Transaction!).ThenInclude(t => t.Category)
+        .Include(x => x.PaidTransaction);
+
+    /// <summary>Lo que te deben de gastos compartidos: pendientes primero; con <paramref name="all"/> también lo cobrado (últimos 200).</summary>
+    public async Task<List<FinanceShareItemDto>> ListSharesAsync(bool all, int? transactionId, CancellationToken ct)
+    {
+        var q = SharesQuery().AsNoTracking();
+        if (transactionId is { } tx) q = q.Where(x => x.TransactionId == tx);
+        else if (!all) q = q.Where(x => x.PaidTransactionId == null);
+        var list = await q.OrderBy(x => x.PaidTransactionId != null).ThenByDescending(x => x.Transaction!.Date).ThenBy(x => x.Id)
+            .Take(200).ToListAsync(ct);
+        return list.Select(ToDto).ToList();
+    }
+
+    /// <summary>Marca como cobrada la parte de una persona: crea un ingreso con su importe en la cuenta del gasto.</summary>
+    public async Task<FinanceShareItemDto?> MarkSharePaidAsync(int id, CancellationToken ct)
+    {
+        var x = await SharesQuery().FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (x is null) return null;
+        if (x.PaidTransactionId is null)
+        {
+            var income = new FinanceTransaction
+            {
+                AccountId = x.Transaction!.AccountId,
+                Date = DateTime.Today,
+                AmountCents = x.AmountCents,
+                Kind = "income",
+                Note = Optional($"{x.Name} · {x.Transaction.Note ?? "gasto compartido"}", 300),
+            };
+            x.PaidTransaction = income;
+            _db.FinanceTransactions.Add(income);
+            await _db.SaveChangesAsync(ct);
+        }
+        return ToDto(x);
+    }
+
+    /// <summary>Deshace el cobro: borra el ingreso que se creó y la parte vuelve a quedar pendiente.</summary>
+    public async Task<FinanceShareItemDto?> MarkShareUnpaidAsync(int id, CancellationToken ct)
+    {
+        var x = await SharesQuery().FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (x is null) return null;
+        if (x.PaidTransaction is { } income)
+        {
+            x.PaidTransactionId = null;
+            x.PaidTransaction = null;
+            _db.FinanceTransactions.Remove(income);
+            await _db.SaveChangesAsync(ct);
+        }
+        return ToDto(x);
     }
 
     // ---------------- deudas e inversiones ----------------
@@ -738,6 +834,9 @@ public class FinanceService
             }
         }
 
+        var pendingShares = await _db.FinanceTransactionShares.AsNoTracking().Where(x => x.PaidTransactionId == null)
+            .Select(x => x.AmountCents).ToListAsync(ct);
+
         var hasData = accounts.Count > 0 || holdings.Count > 0 || debts.Count > 0;
         return new FinanceOverviewDto(
             hasData,
@@ -752,7 +851,9 @@ public class FinanceService
             upcoming.OrderBy(u => u.Date).Take(8).ToList(),
             history,
             byCategory,
-            posted);
+            posted,
+            pendingShares.Sum(),
+            pendingShares.Count);
     }
 
     // ---------------- ¿me lo puedo permitir? ----------------
