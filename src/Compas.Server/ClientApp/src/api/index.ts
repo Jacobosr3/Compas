@@ -35,6 +35,25 @@ import type {
   NutritionSummaryDto,
   NutritionTargetsDto,
   MacroTargetsInput,
+  FinanceOverviewDto,
+  FinanceAccountDto,
+  FinanceAccountInput,
+  FinanceCategoryDto,
+  FinanceCategoryInput,
+  FinanceTransactionDto,
+  FinanceTransactionInput,
+  FinanceTransactionFilter,
+  FinanceImportRow,
+  FinanceImportResult,
+  FinanceBudgetDto,
+  FinanceRecurringDto,
+  FinanceRecurringInput,
+  FinanceDebtDto,
+  FinanceDebtInput,
+  FinanceHoldingDto,
+  FinanceHoldingInput,
+  FinanceAffordInput,
+  FinanceAffordResultDto,
 } from "./types";
 
 export const authApi = {
@@ -203,4 +222,53 @@ export const mealsApi = {
   setTargets: (dto: MacroTargetsInput) => api.put<NutritionTargetsDto>("/api/meals/targets", dto),
   /** Vuelve a los macros automáticos. */
   resetTargets: () => api.delete<NutritionTargetsDto>("/api/meals/targets"),
+};
+
+const F = "/api/finance";
+
+export const financeApi = {
+  overview: () => api.get<FinanceOverviewDto>(`${F}/overview`),
+  afford: (input: FinanceAffordInput) => api.post<FinanceAffordResultDto>(`${F}/afford`, input),
+
+  accounts: () => api.get<FinanceAccountDto[]>(`${F}/accounts`),
+  createAccount: (input: FinanceAccountInput) => api.post<FinanceAccountDto>(`${F}/accounts`, input),
+  updateAccount: (id: number, input: FinanceAccountInput) => api.put<FinanceAccountDto>(`${F}/accounts/${id}`, input),
+  deleteAccount: (id: number) => api.delete<void>(`${F}/accounts/${id}`),
+
+  categories: () => api.get<FinanceCategoryDto[]>(`${F}/categories`),
+  createCategory: (input: FinanceCategoryInput) => api.post<FinanceCategoryDto>(`${F}/categories`, input),
+  updateCategory: (id: number, input: FinanceCategoryInput) => api.put<FinanceCategoryDto>(`${F}/categories/${id}`, input),
+  deleteCategory: (id: number) => api.delete<void>(`${F}/categories/${id}`),
+
+  transactions: (filter: FinanceTransactionFilter = {}) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(filter)) if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+    const s = qs.toString();
+    return api.get<FinanceTransactionDto[]>(`${F}/transactions${s ? "?" + s : ""}`);
+  },
+  createTransaction: (input: FinanceTransactionInput) => api.post<FinanceTransactionDto>(`${F}/transactions`, input),
+  updateTransaction: (id: number, input: FinanceTransactionInput) => api.put<FinanceTransactionDto>(`${F}/transactions/${id}`, input),
+  deleteTransaction: (id: number) => api.delete<void>(`${F}/transactions/${id}`),
+  importRows: (accountId: number, rows: FinanceImportRow[]) =>
+    api.post<FinanceImportResult>(`${F}/transactions/import`, { accountId, rows }),
+
+  budgets: (month?: string) => api.get<FinanceBudgetDto[]>(`${F}/budgets${month ? "?month=" + month : ""}`),
+  upsertBudget: (categoryId: number, monthlyLimitCents: number) =>
+    api.put<FinanceBudgetDto>(`${F}/budgets`, { categoryId, monthlyLimitCents }),
+  deleteBudget: (id: number) => api.delete<void>(`${F}/budgets/${id}`),
+
+  recurrings: () => api.get<FinanceRecurringDto[]>(`${F}/recurrings`),
+  createRecurring: (input: FinanceRecurringInput) => api.post<FinanceRecurringDto>(`${F}/recurrings`, input),
+  updateRecurring: (id: number, input: FinanceRecurringInput) => api.put<FinanceRecurringDto>(`${F}/recurrings/${id}`, input),
+  deleteRecurring: (id: number) => api.delete<void>(`${F}/recurrings/${id}`),
+
+  debts: () => api.get<FinanceDebtDto[]>(`${F}/debts`),
+  createDebt: (input: FinanceDebtInput) => api.post<FinanceDebtDto>(`${F}/debts`, input),
+  updateDebt: (id: number, input: FinanceDebtInput) => api.put<FinanceDebtDto>(`${F}/debts/${id}`, input),
+  deleteDebt: (id: number) => api.delete<void>(`${F}/debts/${id}`),
+
+  holdings: () => api.get<FinanceHoldingDto[]>(`${F}/holdings`),
+  createHolding: (input: FinanceHoldingInput) => api.post<FinanceHoldingDto>(`${F}/holdings`, input),
+  updateHolding: (id: number, input: FinanceHoldingInput) => api.put<FinanceHoldingDto>(`${F}/holdings/${id}`, input),
+  deleteHolding: (id: number) => api.delete<void>(`${F}/holdings/${id}`),
 };

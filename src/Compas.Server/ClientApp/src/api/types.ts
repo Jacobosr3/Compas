@@ -428,3 +428,237 @@ export interface PushSubscribeInput {
   keys: { p256dh: string; auth: string };
   label?: string | null;
 }
+
+// ---------------- Finanzas (importes en céntimos, fechas yyyy-MM-dd) ----------------
+
+export type FinanceAccountType = "cash" | "bank" | "savings" | "investment" | "other";
+export type FinanceTxKind = "expense" | "income" | "transfer";
+export type FinanceCategoryKind = "expense" | "income";
+export type FinanceFrequency = "weekly" | "monthly" | "yearly";
+export type FinanceHoldingKind = "stock" | "fund" | "etf" | "crypto" | "other";
+
+export interface FinanceAccountDto {
+  id: number;
+  name: string;
+  type: FinanceAccountType;
+  currency: string;
+  initialBalanceCents: number;
+  balanceCents: number;
+  color: string;
+  isArchived: boolean;
+  sortOrder: number;
+}
+export interface FinanceAccountInput {
+  name: string;
+  type: FinanceAccountType;
+  initialBalanceCents: number;
+  color?: string | null;
+  isArchived?: boolean | null;
+  sortOrder?: number | null;
+}
+
+export interface FinanceCategoryDto {
+  id: number;
+  name: string;
+  kind: FinanceCategoryKind;
+  color: string;
+  emoji: string | null;
+  isArchived: boolean;
+}
+export interface FinanceCategoryInput {
+  name: string;
+  kind: FinanceCategoryKind;
+  color?: string | null;
+  emoji?: string | null;
+  isArchived?: boolean | null;
+}
+
+export interface FinanceTransactionDto {
+  id: number;
+  accountId: number;
+  accountName: string;
+  date: string;
+  amountCents: number;
+  kind: FinanceTxKind;
+  categoryId: number | null;
+  categoryName: string | null;
+  categoryColor: string | null;
+  categoryEmoji: string | null;
+  transferAccountId: number | null;
+  transferAccountName: string | null;
+  note: string | null;
+  recurringId: number | null;
+}
+export interface FinanceTransactionInput {
+  accountId: number;
+  date: string;
+  amountCents: number;
+  kind: FinanceTxKind;
+  categoryId: number | null;
+  transferAccountId: number | null;
+  note: string | null;
+}
+export interface FinanceTransactionFilter {
+  from?: string;
+  to?: string;
+  accountId?: number;
+  categoryId?: number;
+  kind?: FinanceTxKind;
+  q?: string;
+  limit?: number;
+}
+
+export interface FinanceImportRow {
+  date: string;
+  /** Con signo: negativo = gasto. */
+  amountCents: number;
+  note: string | null;
+  categoryId: number | null;
+}
+export interface FinanceImportResult {
+  imported: number;
+  skipped: number;
+}
+
+export interface FinanceBudgetDto {
+  id: number;
+  categoryId: number;
+  categoryName: string;
+  categoryColor: string;
+  categoryEmoji: string | null;
+  monthlyLimitCents: number;
+  spentCents: number;
+}
+
+export interface FinanceRecurringDto {
+  id: number;
+  name: string;
+  amountCents: number;
+  kind: FinanceCategoryKind;
+  accountId: number;
+  accountName: string;
+  categoryId: number | null;
+  categoryName: string | null;
+  categoryColor: string | null;
+  categoryEmoji: string | null;
+  frequency: FinanceFrequency;
+  anchorDay: number;
+  nextDate: string;
+  isActive: boolean;
+  monthlyEquivalentCents: number;
+}
+export interface FinanceRecurringInput {
+  name: string;
+  amountCents: number;
+  kind: FinanceCategoryKind;
+  accountId: number;
+  categoryId: number | null;
+  frequency: FinanceFrequency;
+  nextDate: string;
+  isActive?: boolean | null;
+}
+
+export interface FinanceDebtDto {
+  id: number;
+  name: string;
+  outstandingCents: number;
+  interestRatePct: number;
+  monthlyPaymentCents: number;
+  notes: string | null;
+  monthsLeft: number | null;
+  updatedAt: string;
+}
+export interface FinanceDebtInput {
+  name: string;
+  outstandingCents: number;
+  interestRatePct: number;
+  monthlyPaymentCents: number;
+  notes: string | null;
+}
+
+export interface FinanceHoldingDto {
+  id: number;
+  name: string;
+  kind: FinanceHoldingKind;
+  symbol: string | null;
+  quantity: number;
+  costBasisCents: number;
+  unitPrice: number;
+  valueCents: number;
+  gainCents: number;
+  priceUpdatedAt: string;
+}
+export interface FinanceHoldingInput {
+  name: string;
+  kind: FinanceHoldingKind;
+  symbol: string | null;
+  quantity: number;
+  costBasisCents: number;
+  unitPrice: number;
+}
+
+export interface FinanceUpcomingDto {
+  recurringId: number;
+  name: string;
+  date: string;
+  amountCents: number;
+  kind: FinanceCategoryKind;
+  categoryEmoji: string | null;
+}
+export interface FinanceHistoryPointDto {
+  month: string;
+  netWorthCents: number;
+}
+export interface FinanceCategorySpendDto {
+  categoryId: number | null;
+  name: string;
+  color: string;
+  emoji: string | null;
+  amountCents: number;
+}
+export interface FinanceOverviewDto {
+  hasData: boolean;
+  netWorthCents: number;
+  assetsCents: number;
+  liabilitiesCents: number;
+  liquidCents: number;
+  accountsCents: number;
+  investmentsCents: number;
+  debtsCents: number;
+  month: string;
+  monthIncomeCents: number;
+  monthExpenseCents: number;
+  avgMonthlyIncomeCents: number;
+  avgMonthlyExpenseCents: number;
+  monthsOfData: number;
+  accounts: FinanceAccountDto[];
+  budgets: FinanceBudgetDto[];
+  upcoming: FinanceUpcomingDto[];
+  history: FinanceHistoryPointDto[];
+  monthByCategory: FinanceCategorySpendDto[];
+  recurringPosted: number;
+}
+
+export interface FinanceAffordInput {
+  priceCents: number;
+  mode: "cash" | "financed";
+  months?: number | null;
+  interestRatePct?: number | null;
+  bufferMonths?: number | null;
+}
+export interface FinanceAffordResultDto {
+  verdict: "yes" | "tight" | "no";
+  headline: string;
+  reasons: string[];
+  liquidCents: number;
+  liquidAfterCents: number;
+  bufferCents: number;
+  avgMonthlyIncomeCents: number;
+  avgMonthlyExpenseCents: number;
+  monthlyFreeCents: number;
+  monthlyPaymentCents: number | null;
+  totalInterestCents: number | null;
+  monthsToSave: number | null;
+  debtRatioPct: number | null;
+  monthsOfData: number;
+}
