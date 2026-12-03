@@ -1,22 +1,22 @@
 feature,area,priority,original,clone,notes
-Crear cuentas (banco efectivo ahorro) con saldo inicial,cuentas,must,yes,no,
-Patrimonio neto (activos menos deudas) al día,patrimonio,must,yes,no,
-Registrar gasto ingreso y transferencia,movimientos,must,yes,no,
-Editar y borrar movimientos,movimientos,must,yes,no,
-Lista de movimientos agrupada por día con filtros,movimientos,must,yes,no,suposición sobre filtros
-Categorías con color,movimientos,must,yes,no,suposición
-Resumen del mes (ingresos gastos ahorro),resumen,must,yes,no,suposición
-¿Me lo puedo permitir? con datos reales,simular,must,yes,no,core loop
-Simulador de préstamo,simular,must,yes,no,
-Simulador de hipoteca,simular,must,yes,no,
-Simulador de ahorro,simular,must,yes,no,
-Presupuestos mensuales por categoría,presupuestos,must,yes,no,
-Recurrentes que se registran solos,recurrentes,must,yes,no,
-Deudas con pendiente interés y cuota,patrimonio,should,yes,no,
-Inversiones y cripto (posiciones con valor),patrimonio,should,yes,no,precio manual
-Importar movimientos desde CSV,importar,should,yes,no,
-Evolución del patrimonio en el tiempo,patrimonio,should,yes,no,suposición
-Informe mensual exportable (PDF),informes,could,yes,no,Premium en el original
+Crear cuentas (banco efectivo ahorro) con saldo inicial,cuentas,must,yes,yes,
+Patrimonio neto (activos menos deudas) al día,patrimonio,must,yes,yes,
+Registrar gasto ingreso y transferencia,movimientos,must,yes,yes,
+Editar y borrar movimientos,movimientos,must,yes,yes,
+Lista de movimientos agrupada por día con filtros,movimientos,must,yes,yes,suposición sobre filtros
+Categorías con color,movimientos,must,yes,yes,suposición
+Resumen del mes (ingresos gastos ahorro),resumen,must,yes,yes,suposición
+¿Me lo puedo permitir? con datos reales,simular,must,yes,yes,core loop
+Simulador de préstamo,simular,must,yes,yes,
+Simulador de hipoteca,simular,must,yes,yes,
+Simulador de ahorro,simular,must,yes,yes,
+Presupuestos mensuales por categoría,presupuestos,must,yes,yes,
+Recurrentes que se registran solos,recurrentes,must,yes,yes,
+Deudas con pendiente interés y cuota,patrimonio,should,yes,yes,
+Inversiones y cripto (posiciones con valor),patrimonio,should,yes,yes,precio manual
+Importar movimientos desde CSV,importar,should,yes,yes,
+Evolución del patrimonio en el tiempo,patrimonio,should,yes,yes,12 meses; inversiones y deudas a valor actual (aprox.)
+Informe mensual exportable (PDF),informes,could,yes,no,pendiente
 Gestión de vivienda,patrimonio,could,yes,skip,sin descripción pública
 Importación con IA,importar,could,yes,skip,sin descripción pública
 Widget de iPhone,plataforma,should,yes,skip,PWA sin widgets nativos

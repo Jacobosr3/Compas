@@ -1,0 +1,195 @@
+// Prueba de extremo a extremo de Finanzas con Playwright.
+// Requisitos: API local (src/Compas.Api, puerto 5080, SQLite de desarrollo) y Vite (5173) arrancados.
+// Uso: node replica/tests/finance-e2e.cjs [carpeta-capturas]
+// Crea un usuario nuevo cada vez, así que no toca los datos de nadie.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+
+const BASE = process.env.BASE_URL || "http://localhost:5173";
+const shots = process.argv[2];
+const results = [];
+let pageRef = null;
+async function step(name, fn) {
+  try {
+    await fn();
+    results.push(["PASS", name]);
+  } catch (e) {
+    results.push(["FAIL", name, e.message.split("\n")[0]]);
+    if (shots) await pageRef?.screenshot({ path: path.join(shots, "fallo-" + name.slice(0, 3) + ".png"), fullPage: true }).catch(() => {});
+    // Cierra modales abiertos para que un fallo no arrastre a los pasos siguientes.
+    for (let i = 0; i < 3; i++) await pageRef?.keyboard.press("Escape").catch(() => {});
+  }
+  console.log(results[results.length - 1].join("  "));
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const email = `fin-${Date.now()}@test.local`;
+  const reg = await ctx.request.post(`${BASE}/api/auth/register`, { data: { email, password: "Prueba12345!", remember: true } });
+  assert.equal(reg.status(), 200, "registro");
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  pageRef = page;
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const shot = async (n) => shots && (await page.screenshot({ path: path.join(shots, n + ".png"), fullPage: true }));
+
+  await step("F00 estado vacío con primeros pasos", async () => {
+    await page.goto(`${BASE}/finanzas`);
+    await page.getByText("Empieza en tres pasos").waitFor();
+    await shot("e2e-01-vacio");
+  });
+
+  await step("F01 crear cuenta con saldo", async () => {
+    await page.getByRole("button", { name: "Crear mi primera cuenta" }).click();
+    await page.getByLabel("Nombre").fill("Banco principal");
+    await page.getByLabel("Saldo actual").fill("2.500,00");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.getByText("Patrimonio neto").waitFor();
+    await page.locator(".fin-hero-num", { hasText: "2500,00" }).waitFor();
+  });
+
+  await step("F01 segunda cuenta (ahorro) desde Patrimonio", async () => {
+    await page.getByRole("button", { name: "Patrimonio", exact: true }).click();
+    await page.getByRole("button", { name: "+ Cuenta" }).click();
+    await page.getByLabel("Nombre").fill("Hucha");
+    await page.getByRole("button", { name: /Ahorro/ }).click();
+    await page.getByLabel("Saldo actual").fill("1000");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.locator(".fin-acc-card", { hasText: "Hucha" }).waitFor();
+  });
+
+  await step("F02 apuntar un gasto con categoría", async () => {
+    await page.locator(".fin-add").click();
+    await page.getByLabel("Importe").fill("42,5");
+    await page.locator(".fin-cat-pick", { hasText: "Supermercado" }).click();
+    await page.getByLabel("Concepto").fill("Compra semanal");
+    await shot("e2e-02-gasto");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.getByRole("button", { name: "Movimientos", exact: true }).click();
+    await page.locator(".fin-tx", { hasText: "Compra semanal" }).waitFor();
+    assert.match(await page.locator(".fin-tx", { hasText: "Compra semanal" }).innerText(), /42,50/);
+  });
+
+  await step("F02 transferencia entre cuentas", async () => {
+    await page.locator(".fin-add").click();
+    await page.getByRole("tab", { name: "Transferencia" }).click();
+    await page.getByLabel("Importe").fill("100");
+    await page.getByLabel("Hacia").selectOption({ label: "Hucha" });
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.locator(".fin-tx", { hasText: "Banco principal → Hucha" }).waitFor();
+  });
+
+  await step("F02 editar y borrar un movimiento", async () => {
+    await page.locator(".fin-tx", { hasText: "Compra semanal" }).click();
+    await page.getByLabel("Importe").fill("40");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.locator(".fin-tx", { hasText: "Compra semanal" }).filter({ hasText: "40,00" }).waitFor();
+    await page.locator(".fin-tx", { hasText: "Compra semanal" }).click();
+    await page.locator(".fin-modal").getByRole("button", { name: "Eliminar" }).click();
+    await page.locator(".modal-confirm").getByRole("button", { name: "Eliminar" }).click();
+    await page.locator(".fin-tx", { hasText: "Compra semanal" }).waitFor({ state: "detached" });
+  });
+
+  await step("F02 validación: importe vacío", async () => {
+    await page.locator(".fin-add").click();
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.getByText("Escribe un importe mayor que 0.").waitFor();
+    await page.getByRole("button", { name: "Cancelar" }).click();
+  });
+
+  await step("F03 ¿me lo puedo permitir? al contado y a plazos", async () => {
+    await page.getByRole("button", { name: "Resumen", exact: true }).click();
+    const card = page.locator(".fin-afford");
+    await card.getByLabel("¿Cuánto cuesta?").fill("300");
+    await card.getByRole("button", { name: "Comprobar" }).click();
+    await card.locator(".fin-verdict").waitFor();
+    await shot("e2e-03-veredicto");
+    await card.getByLabel("¿Cuánto cuesta?").fill("9000");
+    await card.getByRole("button", { name: "A plazos" }).click();
+    await card.getByRole("button", { name: "Comprobar" }).click();
+    await card.locator(".fin-verdict").waitFor();
+    assert.match(await card.locator(".fin-verdict").innerText(), /Cuota/);
+  });
+
+  await step("F04 presupuesto", async () => {
+    await page.getByRole("button", { name: "Presupuestos", exact: true }).click();
+    await page.getByRole("button", { name: "Crear presupuesto" }).click();
+    await page.getByLabel("Categoría").selectOption({ label: "🍽️ Restaurantes" });
+    await page.getByLabel("Límite al mes").fill("150");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.locator(".fin-budget", { hasText: "Restaurantes" }).waitFor();
+  });
+
+  await step("F05 recurrente con fecha pasada se registra solo", async () => {
+    await page.getByRole("button", { name: "Recurrentes", exact: true }).click();
+    await page.getByRole("button", { name: "Añadir recurrente" }).click();
+    await page.getByLabel("Nombre").fill("Gimnasio");
+    await page.getByLabel("Importe").fill("35");
+    const d = new Date();
+    d.setDate(d.getDate() - 3);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    await page.getByLabel("Próxima fecha").fill(iso);
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.locator(".fin-row", { hasText: "Gimnasio" }).waitFor();
+    // Puede caer en el mes anterior: se busca en todo el historial.
+    await page.getByRole("button", { name: "Movimientos", exact: true }).click();
+    await page.getByPlaceholder("Buscar concepto, categoría o cuenta").fill("gimnasio");
+    await page.locator(".fin-tx", { hasText: "Gimnasio" }).first().waitFor();
+    await page.getByPlaceholder("Buscar concepto, categoría o cuenta").fill("");
+  });
+
+  await step("F06 simuladores de préstamo, hipoteca y ahorro", async () => {
+    await page.getByRole("button", { name: "Simular", exact: true }).click();
+    await page.getByRole("tab", { name: "Préstamo" }).click();
+    await page.getByLabel("Importe").fill("18000");
+    await page.getByLabel("Interés anual (TIN %)").fill("7");
+    await page.getByLabel("Plazo (meses)").fill("60");
+    await page.locator(".fin-sim-result .fin-hero-num", { hasText: "356,42" }).waitFor();
+    await page.getByRole("tab", { name: "Hipoteca" }).click();
+    await page.locator(".fin-sim-result").getByText("Necesitas ahorrado").waitFor();
+    await page.getByRole("tab", { name: "Ahorro" }).click();
+    await page.locator(".fin-sim-result").getByText("Rendimiento").waitFor();
+    await shot("e2e-04-ahorro");
+  });
+
+  await step("F07 importar CSV y no duplicar al repetir", async () => {
+    const csv = path.join(os.tmpdir(), `movs-${Date.now()}.csv`);
+    fs.writeFileSync(csv, "Fecha;Concepto;Importe;Saldo\n01/11/2026;Café;-2,50;100\n02/11/2026;Bizum Ana;15,00;115\n03/11/2026;Farmacia;-12,30;102,7\n");
+    await page.getByRole("button", { name: "Importar", exact: true }).click();
+    await page.locator('.fin-drop input[type="file"]').setInputFiles(csv);
+    await page.getByRole("button", { name: "Importar 3 movimientos" }).waitFor();
+    await shot("e2e-05-importar");
+    await page.getByRole("button", { name: "Importar 3 movimientos" }).click();
+    await page.getByText("Importados 3 movimientos").waitFor();
+    await page.locator('.fin-drop input[type="file"]').setInputFiles(csv);
+    await page.getByRole("button", { name: "Importar 3 movimientos" }).click();
+    await page.getByText(/Importados 0 movimientos · 3 saltados/).waitFor();
+  });
+
+  await step("F08 búsqueda sin tildes en todo el historial", async () => {
+    await page.getByRole("button", { name: "Movimientos", exact: true }).click();
+    await page.getByPlaceholder("Buscar concepto, categoría o cuenta").fill("cafe");
+    await page.locator(".fin-tx", { hasText: "Café" }).waitFor();
+  });
+
+  await step("F09 categoría nueva", async () => {
+    await page.getByRole("button", { name: "Categorías", exact: true }).click();
+    await page.getByRole("button", { name: "+ Categoría" }).first().click();
+    await page.getByLabel("Nombre").fill("Mascotas");
+    await page.getByRole("button", { name: "🐾" }).click();
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.locator(".fin-cat-chip", { hasText: "Mascotas" }).waitFor();
+  });
+
+  await step("sin errores de JavaScript", async () => assert.deepEqual(errors, []));
+
+  await browser.close();
+  const failed = results.filter((r) => r[0] === "FAIL").length;
+  console.log(`\n${results.length - failed}/${results.length} pasos correctos`);
+  process.exit(failed ? 1 : 0);
+})();
