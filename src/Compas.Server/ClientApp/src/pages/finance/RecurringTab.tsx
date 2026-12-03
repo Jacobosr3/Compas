@@ -6,7 +6,7 @@ import { ConfirmModal } from "../../components/ConfirmModal";
 import { toDateInputValue } from "../../utils/format";
 import { fmtEur, fmtSigned } from "../../utils/money";
 import { Empty, FinModal, FormActions, MoneyField } from "./parts";
-import { SharesChecklist, SharesEditor } from "./Shares";
+import { SharesEditor } from "./Shares";
 import { FREQUENCIES, FREQ_EVERY, fmtShortDate, newShareDraft, sharesFromDrafts, useSaver, type ShareDraft } from "./helpers";
 
 /** Gastos e ingresos fijos que se apuntan solos al llegar su fecha (nómina, alquiler, suscripciones…). */
@@ -22,8 +22,6 @@ export function RecurringTab({
   onChanged: () => void;
 }) {
   const list = useApiData(() => financeApi.recurrings(), [version]);
-  const [showPaid, setShowPaid] = useState(false);
-  const owed = useApiData(() => financeApi.shares({ all: showPaid }), [version, showPaid]);
   const [editing, setEditing] = useState<FinanceRecurringDto | "new" | null>(null);
   const items = list.data ?? [];
   const active = items.filter((r) => r.isActive);
@@ -53,29 +51,6 @@ export function RecurringTab({
             <span>Te queda libre</span>
             <b className={monthlyIn - monthlyOut >= 0 ? "pos" : "neg"}>{fmtSigned(monthlyIn - monthlyOut, true)}</b>
           </div>
-        </section>
-      )}
-
-      {owed.data && (owed.data.length > 0 || showPaid) && (
-        <section className="card fin-owed-card">
-          <h3>
-            Por cobrar
-            <button className="link-btn" onClick={() => setShowPaid(!showPaid)}>
-              {showPaid ? "Solo pendientes" : "Ver cobrados"}
-            </button>
-          </h3>
-          <p className="fin-hint fin-hint-top">Marca a quien ya te ha pagado su parte: se apunta como ingreso en la cuenta del gasto.</p>
-          {owed.data.length === 0 ? (
-            <p className="empty-mini">Nadie te debe nada.</p>
-          ) : (
-            <SharesChecklist
-              items={owed.data}
-              onChanged={() => {
-                owed.reload();
-                onChanged();
-              }}
-            />
-          )}
         </section>
       )}
 

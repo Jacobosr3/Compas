@@ -104,6 +104,10 @@ async function step(name, fn) {
 
   await step("F03 ¿me lo puedo permitir? al contado y a plazos", async () => {
     await page.getByRole("button", { name: "Resumen", exact: true }).click();
+    // Ya no está en el Resumen: vive en Simular.
+    await page.locator(".fin-hero").waitFor();
+    assert.equal(await page.locator(".fin-afford").count(), 0);
+    await page.getByRole("button", { name: "Simular", exact: true }).click();
     const card = page.locator(".fin-afford");
     await card.getByLabel("¿Cuánto cuesta?").fill("300");
     await card.getByRole("button", { name: "Comprobar" }).click();
@@ -199,11 +203,15 @@ async function step(name, fn) {
     await page.getByText("Tu parte: 20,00").waitFor();
     await shot("e2e-06-compartido");
     await page.getByRole("button", { name: "Guardar" }).click();
-    // La fecha por defecto es hoy: se registra ya y aparece en «Por cobrar».
-    const ana = page.locator(".fin-owed-row", { hasText: "Ana" });
-    await ana.waitFor();
     assert.match(await page.locator(".fin-row", { hasText: "Plataforma de series" }).innerText(), /compartido con Ana, Luis/);
+    assert.equal(await page.getByText("Por cobrar").count(), 0);
+    // La fecha por defecto es hoy: se registra ya y aparece en «Te deben» del Resumen.
+    await page.getByRole("button", { name: "Resumen", exact: true }).click();
+    await page.locator(".fin-owed-mini .fin-hero-num", { hasText: "40,00" }).waitFor();
+    await page.getByRole("button", { name: "Marcar cobros ›" }).click();
+    const ana = page.locator(".fin-owed-row", { hasText: "Ana" });
     await ana.locator("input").check();
+    await page.locator(".fin-owed-mini .fin-hero-num", { hasText: "20,00" }).waitFor();
     await shot("e2e-07-por-cobrar");
     await page.getByRole("button", { name: "Movimientos", exact: true }).click();
     await page.locator(".fin-tx", { hasText: "Ana · Plataforma de series" }).filter({ hasText: "+20,00" }).waitFor();
@@ -240,10 +248,12 @@ async function step(name, fn) {
     await page.getByRole("button", { name: "Quitar a Pablo" }).click();
     await page.getByRole("button", { name: "Guardar" }).click();
     await page.locator(".fin-tx", { hasText: "Marta · Cena de cumpleaños" }).filter({ hasText: "+40,00" }).waitFor();
-    await page.getByRole("button", { name: "Recurrentes", exact: true }).click();
-    await page.getByRole("button", { name: "Ver cobrados" }).click();
-    await page.locator(".fin-owed-row.paid", { hasText: "Marta" }).waitFor();
-    assert.equal(await page.locator(".fin-owed-row", { hasText: "Pablo" }).count(), 0);
+    // Marta ya pagó y Pablo se quitó: en el Resumen solo quedan Ana y Luis del recurrente (40 €).
+    await page.getByRole("button", { name: "Resumen", exact: true }).click();
+    await page.locator(".fin-owed-mini .fin-hero-num", { hasText: "40,00" }).waitFor();
+    await page.getByRole("button", { name: "Marcar cobros ›" }).click();
+    await page.locator(".fin-owed-row", { hasText: "Luis" }).waitFor();
+    assert.equal(await page.locator(".fin-owed-row", { hasText: /Pablo|Marta/ }).count(), 0);
   });
 
   await step("sin errores de JavaScript", async () => assert.deepEqual(errors, []));

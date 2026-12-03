@@ -1,21 +1,26 @@
 import type { FinanceOverviewDto } from "../../api/types";
 import { fmtEur, fmtSigned } from "../../utils/money";
-import { AffordCard } from "./AffordCard";
+import { useState } from "react";
+import { financeApi } from "../../api";
+import { useApiData } from "../../hooks/useApiData";
+import { SharesChecklist } from "./Shares";
 import { Empty, ProgressBar, Sparkline } from "./parts";
 import { ACCOUNT_ICON, fmtMonthLabel, fmtShortDate } from "./helpers";
 import type { FinTab } from "./FinancePage";
 
-/** Resumen: patrimonio neto, «¿me lo puedo permitir?», el mes en curso, presupuestos, próximos cargos y cuentas. */
+/** Resumen: patrimonio neto, el mes en curso, lo que te deben, presupuestos, próximos cargos y cuentas. */
 export function OverviewTab({
   data,
   onGo,
   onAddAccount,
   onAddTx,
+  onChanged,
 }: {
   data: FinanceOverviewDto | null;
   onGo: (tab: FinTab) => void;
   onAddAccount: () => void;
   onAddTx: () => void;
+  onChanged: () => void;
 }) {
   if (!data) return <div className="card fin-skeleton" aria-busy="true" />;
 
@@ -32,7 +37,7 @@ export function OverviewTab({
               <b>Apunta tus movimientos</b> o importa el CSV que descargas de tu banco.
             </li>
             <li>
-              <b>Pregunta antes de comprar</b>: te diremos si te lo puedes permitir sin tocar tu colchón.
+              <b>Pregunta antes de comprar</b> en Simular: te diremos si te lo puedes permitir sin tocar tu colchón.
             </li>
           </ol>
           <div className="fin-onboard-actions">
@@ -44,7 +49,6 @@ export function OverviewTab({
             </button>
           </div>
         </section>
-        <AffordCard hasData={false} />
       </>
     );
   }
@@ -95,8 +99,6 @@ export function OverviewTab({
       </section>
 
       <div className="fin-grid">
-        <AffordCard hasData={data.monthsOfData > 0} />
-
         <section className="card fin-month">
           <h3>
             {fmtMonthLabel(data.month, true)}
@@ -172,18 +174,7 @@ export function OverviewTab({
         </section>
 
         {data.pendingSharesCount > 0 && (
-          <section className="card fin-owed-mini">
-            <h3>
-              Te deben
-              <button className="link-btn" onClick={() => onGo("recurrentes")}>
-                Marcar cobros ›
-              </button>
-            </h3>
-            <div className="fin-hero-num small">{fmtEur(data.pendingSharesCents)}</div>
-            <p className="fin-hint">
-              {data.pendingSharesCount} {data.pendingSharesCount === 1 ? "parte pendiente" : "partes pendientes"} de gastos compartidos.
-            </p>
-          </section>
+          <OwedCard cents={data.pendingSharesCents} count={data.pendingSharesCount} onChanged={onChanged} />
         )}
 
         <section className="card">
@@ -236,5 +227,34 @@ export function OverviewTab({
         </section>
       </div>
     </>
+  );
+}
+
+/** «Te deben»: total pendiente de gastos compartidos; al desplegarlo se marca quién ya ha pagado (crea su ingreso). */
+function OwedCard({ cents, count, onChanged }: { cents: number; count: number; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const items = useApiData(() => (open ? financeApi.shares({}) : Promise.resolve([])), [open, cents, count]);
+  return (
+    <section className="card fin-owed-mini">
+      <h3>
+        Te deben
+        <button className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Ocultar" : "Marcar cobros ›"}
+        </button>
+      </h3>
+      <div className="fin-hero-num small">{fmtEur(cents)}</div>
+      <p className="fin-hint">
+        {count} {count === 1 ? "parte pendiente" : "partes pendientes"} de gastos compartidos.
+      </p>
+      {open && items.data && items.data.length > 0 && (
+        <SharesChecklist
+          items={items.data}
+          onChanged={() => {
+            items.reload();
+            onChanged();
+          }}
+        />
+      )}
+    </section>
   );
 }

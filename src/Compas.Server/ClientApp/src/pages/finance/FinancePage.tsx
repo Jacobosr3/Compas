@@ -108,6 +108,7 @@ export function FinancePage() {
           onGo={go}
           onAddAccount={() => setAccountModal("new")}
           onAddTx={() => (canAddTx ? setTxModal({ tx: null, kind: "expense" }) : setAccountModal("new"))}
+          onChanged={changed}
         />
       )}
       {tab === "movimientos" && (

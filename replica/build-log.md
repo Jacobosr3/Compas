@@ -57,3 +57,9 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 - Al editar, el reparto se empareja por nombre: lo ya cobrado se conserva y su ingreso se ajusta al nuevo importe;
   quitar a alguien que ya pagó borra su ingreso. Pasar el movimiento a ingreso o transferencia quita el reparto.
 - E2E 17/17 (SQLite).
+
+## Resumen y Recurrentes más limpios
+
+- Fuera la tarjeta «¿Me lo puedo permitir?» del Resumen (sigue en Simular) y la de «Por cobrar» de Recurrentes.
+- Los cobros se marcan desde «Te deben» del Resumen (se despliega con «Marcar cobros») o desde la ficha del gasto.
+- E2E 17/17 (SQLite).

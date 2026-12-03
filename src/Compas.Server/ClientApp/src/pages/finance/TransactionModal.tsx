@@ -185,7 +185,7 @@ export function TransactionModal({
               <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> Gasto compartido
             </label>
             {shared && <SharesEditor totalCents={amount} shares={drafts} onChange={setDrafts} />}
-            {shared && !tx && <p className="fin-hint">Al guardarlo, en Recurrentes → «Por cobrar» podrás marcar quién te ha pagado.</p>}
+            {shared && !tx && <p className="fin-hint">Al guardarlo, en «Te deben» del Resumen o abriendo este gasto podrás marcar quién te ha pagado.</p>}
           </div>
         )}
 
