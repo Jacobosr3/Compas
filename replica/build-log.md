@@ -63,3 +63,12 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 - Fuera la tarjeta «¿Me lo puedo permitir?» del Resumen (sigue en Simular) y la de «Por cobrar» de Recurrentes.
 - Los cobros se marcan desde «Te deben» del Resumen (se despliega con «Marcar cobros») o desde la ficha del gasto.
 - E2E 17/17 (SQLite).
+
+## Recurrentes de inversión
+
+- Nuevo tipo de recurrente «Inversión»: cuenta de origen + inversión de destino. Cada cargo es una transferencia sin cuenta
+  de destino (no cuenta como gasto) que compra participaciones al precio actual (`HoldingUnits`) y suma el importe a lo
+  invertido: el patrimonio neto no baja. Borrar la aportación devuelve el dinero y las participaciones.
+- La aportación solo deja cambiar fecha y concepto. Borrar la inversión borra su recurrente (las aportaciones pasadas quedan).
+- Migración EF `AddFinanceInvestmentRecurring` y `scripts/add_finance_investment_recurring_postgres.sql` (aplicado en Supabase).
+- E2E 18/18 en SQLite y en Postgres 16 local.

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { financeApi } from "../../api";
 import { useApiData } from "../../hooks/useApiData";
-import type { FinanceAccountDto, FinanceCategoryDto, FinanceCategoryKind, FinanceFrequency, FinanceRecurringDto } from "../../api/types";
+import type { FinanceAccountDto, FinanceCategoryDto, FinanceFrequency, FinanceRecurringDto, FinanceRecurringKind } from "../../api/types";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { toDateInputValue } from "../../utils/format";
 import { fmtEur, fmtSigned } from "../../utils/money";
@@ -27,6 +27,8 @@ export function RecurringTab({
   const active = items.filter((r) => r.isActive);
   const monthlyIn = active.filter((r) => r.kind === "income").reduce((s, r) => s + r.monthlyEquivalentCents, 0);
   const monthlyOut = active.filter((r) => r.kind === "expense").reduce((s, r) => s + r.monthlyEquivalentCents, 0);
+  const monthlyInvest = active.filter((r) => r.kind === "investment").reduce((s, r) => s + r.monthlyEquivalentCents, 0);
+  const free = monthlyIn - monthlyOut - monthlyInvest;
 
   return (
     <>
@@ -38,7 +40,7 @@ export function RecurringTab({
       </div>
 
       {active.length > 0 && (
-        <section className="card fin-month-nums fin-rec-sum">
+        <section className={"card fin-month-nums fin-rec-sum" + (monthlyInvest ? " four" : "")}>
           <div>
             <span>Fijos que entran</span>
             <b className="pos">{fmtEur(monthlyIn, true)}/mes</b>
@@ -47,9 +49,15 @@ export function RecurringTab({
             <span>Fijos que salen</span>
             <b>{fmtEur(monthlyOut, true)}/mes</b>
           </div>
+          {monthlyInvest > 0 && (
+            <div>
+              <span>A inversiones</span>
+              <b>{fmtEur(monthlyInvest, true)}/mes</b>
+            </div>
+          )}
           <div>
             <span>Te queda libre</span>
-            <b className={monthlyIn - monthlyOut >= 0 ? "pos" : "neg"}>{fmtSigned(monthlyIn - monthlyOut, true)}</b>
+            <b className={free >= 0 ? "pos" : "neg"}>{fmtSigned(free, true)}</b>
           </div>
         </section>
       )}
@@ -66,14 +74,15 @@ export function RecurringTab({
             <li key={r.id}>
               <button className={"fin-row" + (r.isActive ? "" : " paused")} onClick={() => setEditing(r)}>
                 <span className="fin-tx-icon" style={{ background: (r.categoryColor ?? "#64748b") + "33" }} aria-hidden="true">
-                  {r.categoryEmoji || "🔁"}
+                  {r.kind === "investment" ? "📈" : r.categoryEmoji || "🔁"}
                 </span>
                 <span className="fin-row-main">
                   <span className="fin-row-title">
-                    {r.name} {r.shares.length > 0 && <span className="fin-tag">compartido</span>} {!r.isActive && <span className="fin-tag">en pausa</span>}
+                    {r.name} {r.kind === "investment" && <span className="fin-tag">inversión</span>} {r.shares.length > 0 && <span className="fin-tag">compartido</span>} {!r.isActive && <span className="fin-tag">en pausa</span>}
                   </span>
                   <span className="fin-row-meta">
                     {FREQ_EVERY[r.frequency]} · {r.accountName}
+                    {r.kind === "investment" && ` → ${r.holdingName ?? "inversión"}`}
                     {r.isActive && ` · próximo ${fmtShortDate(r.nextDate)}`}
                     {r.shares.length > 0 && ` · compartido con ${r.shares.map((x) => x.name).join(", ")} · tu parte ${fmtEur(r.myShareCents)}`}
                   </span>
@@ -118,7 +127,10 @@ function RecurringModal({
 }) {
   const usable = accounts.filter((a) => !a.isArchived || a.id === recurring?.accountId);
   const [name, setName] = useState(recurring?.name ?? "");
-  const [kind, setKind] = useState<FinanceCategoryKind>(recurring?.kind ?? "expense");
+  const [kind, setKind] = useState<FinanceRecurringKind>(recurring?.kind ?? "expense");
+  const [holdingId, setHoldingId] = useState<number | null>(recurring?.holdingId ?? null);
+  const holdings = useApiData(() => financeApi.holdings(), []);
+  const invest = kind === "investment";
   const [amount, setAmount] = useState<number | null>(recurring?.amountCents ?? null);
   const [accountId, setAccountId] = useState(recurring?.accountId ?? usable[0]?.id ?? 0);
   const [categoryId, setCategoryId] = useState<number | null>(recurring?.categoryId ?? null);
@@ -138,6 +150,7 @@ function RecurringModal({
     e.preventDefault();
     if (!name.trim()) return setError("Ponle un nombre.");
     if (!amount || amount <= 0) return setError("Escribe un importe mayor que 0.");
+    if (invest && !holdingId) return setError("Elige la inversión a la que aportar.");
     let shareList: { name: string; amountCents: number }[] = [];
     if (kind === "expense" && shared) {
       try {
@@ -148,7 +161,18 @@ function RecurringModal({
       if (shareList.length === 0) return setError("Añade al menos una persona o desmarca «Gasto compartido».");
       if (shareList.reduce((s, x) => s + x.amountCents, 0) > amount) return setError("Entre todos pagan más que el gasto completo.");
     }
-    const input = { name: name.trim(), kind, amountCents: amount, accountId, categoryId, frequency, nextDate, isActive, shares: shareList };
+    const input = {
+      name: name.trim(),
+      kind,
+      amountCents: amount,
+      accountId,
+      categoryId: invest ? null : categoryId,
+      holdingId: invest ? holdingId : null,
+      frequency,
+      nextDate,
+      isActive,
+      shares: shareList,
+    };
     run(() => (recurring ? financeApi.updateRecurring(recurring.id, input) : financeApi.createRecurring(input)), () => {
       onSaved();
       onClose();
@@ -159,7 +183,7 @@ function RecurringModal({
     <FinModal title={recurring ? "Editar recurrente" : "Nuevo recurrente"} onClose={onClose}>
       <form onSubmit={submit}>
         <div className="segmented fin-kind">
-          {(["expense", "income"] as const).map((k) => (
+          {(["expense", "income", "investment"] as const).map((k) => (
             <button
               key={k}
               type="button"
@@ -170,13 +194,13 @@ function RecurringModal({
                 if (k !== kind) setCategoryId(null);
               }}
             >
-              {k === "expense" ? "Gasto" : "Ingreso"}
+              {k === "expense" ? "Gasto" : k === "income" ? "Ingreso" : "Inversión"}
             </button>
           ))}
         </div>
         <div className="field">
           <label htmlFor="r-name">Nombre</label>
-          <input id="r-name" value={name} maxLength={100} autoFocus={!recurring} placeholder="Alquiler, nómina, gimnasio…" onChange={(e) => setName(e.target.value)} />
+          <input id="r-name" value={name} maxLength={100} autoFocus={!recurring} placeholder={invest ? "Aportación mensual al fondo…" : "Alquiler, nómina, gimnasio…"} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="field-row">
           <MoneyField label="Importe" cents={amount} onChange={setAmount} />
@@ -193,7 +217,7 @@ function RecurringModal({
         </div>
         <div className="field-row">
           <div className="field">
-            <label htmlFor="r-acc">Cuenta</label>
+            <label htmlFor="r-acc">{invest ? "Sale de la cuenta" : "Cuenta"}</label>
             <select id="r-acc" value={accountId} onChange={(e) => setAccountId(Number(e.target.value))}>
               {usable.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -202,18 +226,50 @@ function RecurringModal({
               ))}
             </select>
           </div>
-          <div className="field">
-            <label htmlFor="r-cat">Categoría</label>
-            <select id="r-cat" value={categoryId ?? ""} onChange={(e) => setCategoryId(e.target.value ? Number(e.target.value) : null)}>
-              <option value="">Sin categoría</option>
-              {cats.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.emoji} {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {invest ? (
+            <div className="field">
+              <label htmlFor="r-holding">Va a la inversión</label>
+              <select
+                id="r-holding"
+                value={holdingId ?? ""}
+                onChange={(e) => {
+                  const id = e.target.value ? Number(e.target.value) : null;
+                  setHoldingId(id);
+                  const h = holdings.data?.find((x) => x.id === id);
+                  if (h && !name.trim()) setName(`Aportación a ${h.name}`);
+                }}
+              >
+                <option value="">Elige…</option>
+                {(holdings.data ?? []).map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="field">
+              <label htmlFor="r-cat">Categoría</label>
+              <select id="r-cat" value={categoryId ?? ""} onChange={(e) => setCategoryId(e.target.value ? Number(e.target.value) : null)}>
+                <option value="">Sin categoría</option>
+                {cats.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.emoji} {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
+        {invest && holdings.data && holdings.data.length === 0 && (
+          <p className="fin-hint fin-hint-top">Aún no tienes inversiones. Añádela primero en Patrimonio → Inversiones.</p>
+        )}
+        {invest && holdings.data && holdings.data.length > 0 && (
+          <p className="fin-hint fin-hint-top">
+            Cada vez se resta el importe de la cuenta y se suma a la inversión: compra participaciones al precio que tenga ese día, así que tu
+            patrimonio no baja.
+          </p>
+        )}
         {kind === "expense" && (
           <div className="field">
             <label className="fin-check fin-check-strong">

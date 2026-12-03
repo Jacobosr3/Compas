@@ -446,6 +446,9 @@ namespace Compas.Api.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("HoldingId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
@@ -470,6 +473,8 @@ namespace Compas.Api.Migrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("HoldingId");
 
                     b.HasIndex("UserId");
 
@@ -524,6 +529,13 @@ namespace Compas.Api.Migrations
                     b.Property<DateTime>("Date")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("HoldingId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("HoldingUnits")
+                        .HasPrecision(28, 10)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ImportHash")
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
@@ -551,6 +563,8 @@ namespace Compas.Api.Migrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("HoldingId");
 
                     b.HasIndex("TransferAccountId");
 
@@ -1206,9 +1220,16 @@ namespace Compas.Api.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Compas.Api.Models.FinanceHolding", "Holding")
+                        .WithMany()
+                        .HasForeignKey("HoldingId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.Navigation("Account");
 
                     b.Navigation("Category");
+
+                    b.Navigation("Holding");
                 });
 
             modelBuilder.Entity("Compas.Api.Models.FinanceRecurringShare", b =>
@@ -1235,6 +1256,11 @@ namespace Compas.Api.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Compas.Api.Models.FinanceHolding", "Holding")
+                        .WithMany()
+                        .HasForeignKey("HoldingId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Compas.Api.Models.FinanceRecurring", null)
                         .WithMany()
                         .HasForeignKey("RecurringId")
@@ -1248,6 +1274,8 @@ namespace Compas.Api.Migrations
                     b.Navigation("Account");
 
                     b.Navigation("Category");
+
+                    b.Navigation("Holding");
 
                     b.Navigation("TransferAccount");
                 });

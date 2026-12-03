@@ -18,6 +18,7 @@ public class FinanceService
     /// <summary>Cuentas con dinero disponible para gastar.</summary>
     public static readonly string[] LiquidTypes = ["cash", "bank", "savings"];
     public static readonly string[] CategoryKinds = ["expense", "income"];
+    public static readonly string[] RecurringKinds = ["expense", "income", "investment"];
     public static readonly string[] TransactionKinds = ["expense", "income", "transfer"];
     public static readonly string[] Frequencies = ["weekly", "monthly", "yearly"];
     public static readonly string[] HoldingKinds = ["stock", "fund", "etf", "crypto", "other"];
@@ -266,13 +267,14 @@ public class FinanceService
     private static FinanceTransactionDto ToDto(FinanceTransaction t) => new(
         t.Id, t.AccountId, t.Account?.Name ?? "", D(t.Date), t.AmountCents, t.Kind,
         t.CategoryId, t.Category?.Name, t.Category?.Color, t.Category?.Emoji,
-        t.TransferAccountId, t.TransferAccount?.Name, t.Note, t.RecurringId);
+        t.TransferAccountId, t.TransferAccount?.Name, t.Note, t.RecurringId,
+        t.HoldingId, t.Holding?.Name, t.HoldingUnits != null);
 
     public async Task<List<FinanceTransactionDto>> ListTransactionsAsync(
         string? from, string? to, int? accountId, int? categoryId, string? kind, string? q, int limit, CancellationToken ct)
     {
         var query = _db.FinanceTransactions.AsNoTracking()
-            .Include(t => t.Account).Include(t => t.TransferAccount).Include(t => t.Category).AsQueryable();
+            .Include(t => t.Account).Include(t => t.TransferAccount).Include(t => t.Category).Include(t => t.Holding).AsQueryable();
         if (from is { Length: > 0 }) { var f = ParseDate(from, "from"); query = query.Where(t => t.Date >= f); }
         if (to is { Length: > 0 }) { var tt = ParseDate(to, "to"); query = query.Where(t => t.Date <= tt); }
         if (accountId is { } acc) query = query.Where(t => t.AccountId == acc || t.TransferAccountId == acc);
@@ -286,7 +288,7 @@ public class FinanceService
             // Búsqueda en memoria: sin distinguir mayúsculas ni acentos, igual en SQLite y en Postgres.
             var needle = Fold(q);
             list = list.Where(t => Fold(t.Note ?? "").Contains(needle) || Fold(t.Category?.Name ?? "").Contains(needle)
-                                   || Fold(t.Account?.Name ?? "").Contains(needle)).Take(take).ToList();
+                                   || Fold(t.Account?.Name ?? "").Contains(needle) || Fold(t.Holding?.Name ?? "").Contains(needle)).Take(take).ToList();
         }
         return list.Select(ToDto).ToList();
     }
@@ -340,7 +342,7 @@ public class FinanceService
     private async Task<FinanceTransactionDto> LoadDtoAsync(int id, CancellationToken ct)
     {
         var t = await _db.FinanceTransactions.AsNoTracking().Include(x => x.Account).Include(x => x.TransferAccount).Include(x => x.Category)
-            .FirstAsync(x => x.Id == id, ct);
+            .Include(x => x.Holding).FirstAsync(x => x.Id == id, ct);
         return ToDto(t);
     }
 
@@ -361,6 +363,15 @@ public class FinanceService
         if (t is null) return null;
         var recurring = t.RecurringId;
         var oldDate = t.Date;
+        if (t.HoldingUnits is not null)
+        {
+            // Aportación a una inversión: el importe y la cuenta ya movieron participaciones; solo se cambian fecha y concepto.
+            t.Date = ParseDate(input.Date, "date");
+            t.Note = Optional(input.Note, 300);
+            if (recurring is not null && t.Date != oldDate) t.RecurringId = null;
+            await _db.SaveChangesAsync(ct);
+            return await LoadDtoAsync(t.Id, ct);
+        }
         await ValidateAsync(t, input, ct);
         if (input.Shares is not null) SyncShares(t, ValidShares(input.Shares, t.Kind, t.AmountCents));
         else if (t.Kind != "expense" && t.Shares.Count > 0) SyncShares(t, []);
@@ -396,8 +407,14 @@ public class FinanceService
 
     public async Task<bool> DeleteTransactionAsync(int id, CancellationToken ct)
     {
-        var t = await _db.FinanceTransactions.FirstOrDefaultAsync(x => x.Id == id, ct);
+        var t = await _db.FinanceTransactions.Include(x => x.Holding).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return false;
+        // Borrar una aportación devuelve las participaciones que compró.
+        if (t.Holding is { } h && t.HoldingUnits is { } units)
+        {
+            h.Quantity = Math.Max(0, h.Quantity - units);
+            h.CostBasisCents = Math.Max(0, h.CostBasisCents - t.AmountCents);
+        }
         _db.FinanceTransactions.Remove(t);
         await _db.SaveChangesAsync(ct);
         return true;
@@ -492,7 +509,7 @@ public class FinanceService
         return new(
             r.Id, r.Name, r.AmountCents, r.Kind, r.AccountId, r.Account?.Name ?? "", r.CategoryId, r.Category?.Name, r.Category?.Color, r.Category?.Emoji,
             r.Frequency, r.AnchorDay, D(r.NextDate), r.IsActive, MonthlyEquivalent(r.AmountCents, r.Frequency),
-            shares, r.AmountCents - shares.Sum(s => s.AmountCents));
+            shares, r.AmountCents - shares.Sum(s => s.AmountCents), r.HoldingId, r.Holding?.Name);
     }
 
     /// <summary>Valida las personas de un gasto compartido: nombre, importe positivo y que entre todas no pasen del total.</summary>
@@ -517,7 +534,7 @@ public class FinanceService
 
     public async Task<List<FinanceRecurringDto>> ListRecurringsAsync(CancellationToken ct)
     {
-        var list = await _db.FinanceRecurrings.AsNoTracking().Include(r => r.Account).Include(r => r.Category).Include(r => r.Shares)
+        var list = await _db.FinanceRecurrings.AsNoTracking().Include(r => r.Account).Include(r => r.Category).Include(r => r.Shares).Include(r => r.Holding)
             .OrderByDescending(r => r.IsActive).ThenBy(r => r.NextDate).ToListAsync(ct);
         return list.Select(ToDto).ToList();
     }
@@ -525,13 +542,21 @@ public class FinanceService
     public async Task<FinanceRecurringDto> SaveRecurringAsync(int? id, FinanceRecurringInput input, CancellationToken ct)
     {
         var name = Required(input.Name, "name", 100);
-        var kind = OneOf(input.Kind, CategoryKinds, "kind");
+        var kind = OneOf(input.Kind, RecurringKinds, "kind");
         var freq = OneOf(input.Frequency, Frequencies, "frequency");
         Cents(input.AmountCents, "amountCents");
         var next = ParseDate(input.NextDate, "nextDate");
         if (!await _db.FinanceAccounts.AnyAsync(a => a.Id == input.AccountId, ct)) throw new ArgumentException("La cuenta no existe.");
         int? category = null;
-        if (input.CategoryId is { } cat)
+        int? holding = null;
+        if (kind == "investment")
+        {
+            if (input.HoldingId is not { } hid) throw new ArgumentException("Elige la inversión a la que aportar.");
+            var h = await _db.FinanceHoldings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == hid, ct) ?? throw new ArgumentException("La inversión no existe.");
+            if (h.UnitPrice <= 0) throw new ArgumentException($"Pon primero el precio actual de «{h.Name}» para saber cuántas participaciones compra cada aportación.");
+            holding = hid;
+        }
+        else if (input.CategoryId is { } cat)
         {
             var c = await _db.FinanceCategories.AsNoTracking().FirstOrDefaultAsync(x => x.Id == cat, ct) ?? throw new ArgumentException("La categoría no existe.");
             if (c.Kind != kind) throw new ArgumentException("La categoría no es del mismo tipo (gasto o ingreso).");
@@ -552,6 +577,7 @@ public class FinanceService
         r.AmountCents = input.AmountCents;
         r.AccountId = input.AccountId;
         r.CategoryId = category;
+        r.HoldingId = holding;
         r.NextDate = next;
         r.AnchorDay = next.Day;
         if (input.IsActive is { } active) r.IsActive = active;
@@ -563,7 +589,7 @@ public class FinanceService
         }
         await _db.SaveChangesAsync(ct);
         await MaterializeRecurringAsync(DateTime.Today, ct);
-        var saved = await _db.FinanceRecurrings.AsNoTracking().Include(x => x.Account).Include(x => x.Category).Include(x => x.Shares)
+        var saved = await _db.FinanceRecurrings.AsNoTracking().Include(x => x.Account).Include(x => x.Category).Include(x => x.Shares).Include(x => x.Holding)
             .FirstAsync(x => x.Id == r.Id, ct);
         return ToDto(saved);
     }
@@ -584,7 +610,7 @@ public class FinanceService
     /// </summary>
     public async Task<int> MaterializeRecurringAsync(DateTime today, CancellationToken ct)
     {
-        var due = await _db.FinanceRecurrings.Include(r => r.Shares).Where(r => r.IsActive && r.NextDate <= today).ToListAsync(ct);
+        var due = await _db.FinanceRecurrings.Include(r => r.Shares).Include(r => r.Holding).Where(r => r.IsActive && r.NextDate <= today).ToListAsync(ct);
         if (due.Count == 0) return 0;
         var posted = 0;
         foreach (var r in due)
@@ -599,6 +625,21 @@ public class FinanceService
             var already = (await _db.FinanceTransactions.Where(t => t.RecurringId == r.Id && dates.Contains(t.Date)).Select(t => t.Date).ToListAsync(ct)).ToHashSet();
             foreach (var d in dates.Where(d => !already.Contains(d)))
             {
+                if (r.Kind == "investment")
+                {
+                    // Aportación: sale de la cuenta como transferencia y compra participaciones al precio actual.
+                    if (r.Holding is not { UnitPrice: > 0 } h) continue;
+                    var units = Math.Round(r.AmountCents / 100m / h.UnitPrice, 10);
+                    h.Quantity += units;
+                    h.CostBasisCents += r.AmountCents;
+                    _db.FinanceTransactions.Add(new FinanceTransaction
+                    {
+                        AccountId = r.AccountId, Date = d, AmountCents = r.AmountCents, Kind = "transfer",
+                        Note = r.Name, RecurringId = r.Id, HoldingId = h.Id, HoldingUnits = units,
+                    });
+                    posted++;
+                    continue;
+                }
                 _db.FinanceTransactions.Add(new FinanceTransaction
                 {
                     AccountId = r.AccountId, Date = d, AmountCents = r.AmountCents, Kind = r.Kind, CategoryId = r.CategoryId,
@@ -858,7 +899,7 @@ public class FinanceService
             var d = r.NextDate;
             for (var guard = 0; d <= horizon && guard < 10; guard++)
             {
-                if (d > today) upcoming.Add(new FinanceUpcomingDto(r.Id, r.Name, D(d), r.AmountCents, r.Kind, r.Category?.Emoji));
+                if (d > today) upcoming.Add(new FinanceUpcomingDto(r.Id, r.Name, D(d), r.AmountCents, r.Kind, r.Kind == "investment" ? "📈" : r.Category?.Emoji));
                 d = NextOccurrence(d, r.Frequency, r.AnchorDay);
             }
         }

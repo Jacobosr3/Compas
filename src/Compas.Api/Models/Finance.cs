@@ -59,6 +59,13 @@ public class FinanceTransaction : IUserOwned
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     /// <summary>Partes que te deben otras personas de este gasto (solo en gastos compartidos).</summary>
     public List<FinanceTransactionShare> Shares { get; set; } = [];
+    /// <summary>
+    /// Aportación a una inversión: es una transferencia sin cuenta de destino que suma <see cref="HoldingUnits"/>
+    /// participaciones a la posición (y el importe a lo invertido). Al borrarla se deshace.
+    /// </summary>
+    public int? HoldingId { get; set; }
+    public FinanceHolding? Holding { get; set; }
+    public decimal? HoldingUnits { get; set; }
 }
 
 /// <summary>Límite de gasto mensual de una categoría.</summary>
@@ -78,12 +85,14 @@ public class FinanceRecurring : IUserOwned
     public int UserId { get; set; }
     public string Name { get; set; } = "";
     public long AmountCents { get; set; }
-    /// <summary>expense o income.</summary>
+    /// <summary>expense, income o investment (aportación periódica de la cuenta a <see cref="HoldingId"/>).</summary>
     public string Kind { get; set; } = "expense";
     public int AccountId { get; set; }
     public FinanceAccount? Account { get; set; }
     public int? CategoryId { get; set; }
     public FinanceCategory? Category { get; set; }
+    public int? HoldingId { get; set; }
+    public FinanceHolding? Holding { get; set; }
     /// <summary>weekly, monthly o yearly.</summary>
     public string Frequency { get; set; } = "monthly";
     /// <summary>Día del mes elegido (1-31). Si el mes es más corto, se usa su último día.</summary>

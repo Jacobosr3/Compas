@@ -151,6 +151,9 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
             e.HasOne(t => t.TransferAccount).WithMany().HasForeignKey(t => t.TransferAccountId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(t => t.Category).WithMany().HasForeignKey(t => t.CategoryId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<FinanceRecurring>().WithMany().HasForeignKey(t => t.RecurringId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(t => t.HoldingId);
+            e.Property(t => t.HoldingUnits).HasPrecision(28, 10);
+            e.HasOne(t => t.Holding).WithMany().HasForeignKey(t => t.HoldingId).OnDelete(DeleteBehavior.SetNull);
         });
         modelBuilder.Entity<FinanceBudget>(e =>
         {
@@ -168,6 +171,9 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
             e.Property(r => r.Frequency).IsRequired().HasMaxLength(10);
             e.HasOne(r => r.Account).WithMany().HasForeignKey(r => r.AccountId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(r => r.Category).WithMany().HasForeignKey(r => r.CategoryId).OnDelete(DeleteBehavior.SetNull);
+            // Si se borra la inversión, su aportación periódica deja de tener sentido.
+            e.HasIndex(r => r.HoldingId);
+            e.HasOne(r => r.Holding).WithMany().HasForeignKey(r => r.HoldingId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<FinanceRecurringShare>(e =>
         {

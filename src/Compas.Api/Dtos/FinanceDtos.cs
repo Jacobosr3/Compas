@@ -15,7 +15,8 @@ public record FinanceCategoryInput(string Name, string Kind, string? Color, stri
 public record FinanceTransactionDto(
     int Id, int AccountId, string AccountName, string Date, long AmountCents, string Kind,
     int? CategoryId, string? CategoryName, string? CategoryColor, string? CategoryEmoji,
-    int? TransferAccountId, string? TransferAccountName, string? Note, int? RecurringId);
+    int? TransferAccountId, string? TransferAccountName, string? Note, int? RecurringId,
+    int? HoldingId = null, string? HoldingName = null, bool IsInvestment = false);
 
 /// <summary>Kind: expense, income o transfer (con TransferAccountId). AmountCents siempre positivo.
 /// Shares: solo gastos; null deja el reparto como está, lista vacía lo quita.</summary>
@@ -40,7 +41,7 @@ public record FinanceRecurringDto(
     int Id, string Name, long AmountCents, string Kind, int AccountId, string AccountName,
     int? CategoryId, string? CategoryName, string? CategoryColor, string? CategoryEmoji,
     string Frequency, int AnchorDay, string NextDate, bool IsActive, long MonthlyEquivalentCents,
-    List<FinanceShareInput> Shares, long MyShareCents);
+    List<FinanceShareInput> Shares, long MyShareCents, int? HoldingId, string? HoldingName);
 
 /// <summary>Persona con la que se comparte un gasto y lo que le toca pagar.</summary>
 public record FinanceShareInput(string Name, long AmountCents);
@@ -53,7 +54,7 @@ public record FinanceShareItemDto(
 
 public record FinanceRecurringInput(
     string Name, long AmountCents, string Kind, int AccountId, int? CategoryId, string Frequency, string NextDate, bool? IsActive,
-    List<FinanceShareInput>? Shares = null);
+    List<FinanceShareInput>? Shares = null, int? HoldingId = null);
 
 public record FinanceDebtDto(
     int Id, string Name, long OutstandingCents, double InterestRatePct, long MonthlyPaymentCents, string? Notes,

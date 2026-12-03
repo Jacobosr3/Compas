@@ -178,14 +178,14 @@ export function TransactionsTab({
                     <li key={t.id}>
                       <button className="fin-tx" onClick={() => onEdit(t)}>
                         <span className="fin-tx-icon" style={{ background: t.kind === "transfer" ? "var(--color-canvas)" : (t.categoryColor ?? "#64748b") + "33" }} aria-hidden="true">
-                          {t.kind === "transfer" ? "⇄" : t.categoryEmoji || "•"}
+                          {t.isInvestment ? "📈" : t.kind === "transfer" ? "⇄" : t.categoryEmoji || "•"}
                         </span>
                         <span className="fin-tx-main">
                           <span className="fin-tx-title">
-                            {t.note || (t.kind === "transfer" ? "Transferencia" : t.categoryName) || "Sin concepto"}
+                            {t.note || (t.isInvestment ? "Aportación" : t.kind === "transfer" ? "Transferencia" : t.categoryName) || "Sin concepto"}
                           </span>
                           <span className="fin-tx-meta">
-                            {t.kind === "transfer" ? `${t.accountName} → ${t.transferAccountName}` : `${t.categoryName ?? "Sin categoría"} · ${t.accountName}`}
+                            {t.kind === "transfer" ? `${t.accountName} → ${t.transferAccountName ?? t.holdingName ?? "inversión borrada"}` : `${t.categoryName ?? "Sin categoría"} · ${t.accountName}`}
                             {t.recurringId && <span className="fin-tag">recurrente</span>}
                           </span>
                         </span>

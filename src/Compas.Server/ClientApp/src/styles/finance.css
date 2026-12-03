@@ -111,6 +111,8 @@
 
 .fin-month-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
 .fin-rec-sum { margin-bottom: 16px; }
+.fin-rec-sum.four { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
+.fin-kind-btn.active.investment { background: color-mix(in srgb, var(--color-accent) 18%, transparent); color: #bae6fd; }
 
 .fin-catbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .fin-catbars li { display: grid; grid-template-columns: minmax(0, 9em) 1fr auto; gap: 10px; align-items: center; font-size: 13px; }

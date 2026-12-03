@@ -488,6 +488,10 @@ export interface FinanceTransactionDto {
   transferAccountName: string | null;
   note: string | null;
   recurringId: number | null;
+  /** Aportación a una inversión: sale de la cuenta y compra participaciones de holdingName. */
+  holdingId: number | null;
+  holdingName: string | null;
+  isInvestment: boolean;
 }
 export interface FinanceTransactionInput {
   accountId: number;
@@ -536,7 +540,7 @@ export interface FinanceRecurringDto {
   id: number;
   name: string;
   amountCents: number;
-  kind: FinanceCategoryKind;
+  kind: FinanceRecurringKind;
   accountId: number;
   accountName: string;
   categoryId: number | null;
@@ -552,7 +556,12 @@ export interface FinanceRecurringDto {
   shares: FinanceShareInput[];
   /** Lo que pagas tú: el total menos las partes de los demás. */
   myShareCents: number;
+  /** Solo en aportaciones (kind "investment"): la inversión que recibe el dinero. */
+  holdingId: number | null;
+  holdingName: string | null;
 }
+/** Un recurrente puede ser un gasto, un ingreso o una aportación periódica a una inversión. */
+export type FinanceRecurringKind = FinanceCategoryKind | "investment";
 export interface FinanceShareInput {
   name: string;
   amountCents: number;
@@ -575,13 +584,14 @@ export interface FinanceShareItemDto {
 export interface FinanceRecurringInput {
   name: string;
   amountCents: number;
-  kind: FinanceCategoryKind;
+  kind: FinanceRecurringKind;
   accountId: number;
   categoryId: number | null;
   frequency: FinanceFrequency;
   nextDate: string;
   isActive?: boolean | null;
   shares?: FinanceShareInput[] | null;
+  holdingId?: number | null;
 }
 
 export interface FinanceDebtDto {
@@ -628,7 +638,7 @@ export interface FinanceUpcomingDto {
   name: string;
   date: string;
   amountCents: number;
-  kind: FinanceCategoryKind;
+  kind: FinanceRecurringKind;
   categoryEmoji: string | null;
 }
 export interface FinanceHistoryPointDto {

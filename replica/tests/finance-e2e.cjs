@@ -256,6 +256,45 @@ async function step(name, fn) {
     assert.equal(await page.locator(".fin-owed-row", { hasText: /Pablo|Marta/ }).count(), 0);
   });
 
+  await step("F12 recurrente de inversión: sale de la cuenta y compra participaciones", async () => {
+    await page.getByRole("button", { name: "Patrimonio", exact: true }).click();
+    await page.getByRole("button", { name: "+ Inversión" }).click();
+    await page.getByLabel("Nombre").fill("Fondo indexado");
+    await page.getByLabel("Participaciones").fill("10");
+    await page.getByLabel("Precio actual (€)").fill("50");
+    await page.getByLabel("Total invertido").fill("500");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    const fondo = page.locator(".fin-row", { hasText: "Fondo indexado" });
+    await fondo.filter({ hasText: "500,00" }).waitFor();
+
+    await page.getByRole("button", { name: "Recurrentes", exact: true }).click();
+    await page.getByRole("button", { name: "+ Recurrente" }).click();
+    await page.locator(".fin-modal").getByRole("button", { name: "Inversión", exact: true }).click();
+    await page.getByLabel("Importe").fill("100");
+    await page.getByLabel("Va a la inversión").selectOption({ label: "Fondo indexado" });
+    assert.equal(await page.getByLabel("Nombre").inputValue(), "Aportación a Fondo indexado");
+    await shot("e2e-09-recurrente-inversion");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.locator(".fin-row", { hasText: "Aportación a Fondo indexado" }).filter({ hasText: "→ Fondo indexado" }).waitFor();
+    await page.getByText("A inversiones").waitFor();
+
+    // Hoy ya se registró: la inversión sube 100 € (2 participaciones a 50 €) y el dinero sale de la cuenta.
+    await page.getByRole("button", { name: "Patrimonio", exact: true }).click();
+    await fondo.filter({ hasText: "600,00" }).waitFor();
+    assert.match(await fondo.innerText(), /12 × 50/);
+    await page.getByRole("button", { name: "Movimientos", exact: true }).click();
+    const aport = page.locator(".fin-tx", { hasText: "Banco principal → Fondo indexado" });
+    await aport.filter({ hasText: "100,00" }).waitFor();
+    // Borrar la aportación devuelve el dinero y las participaciones.
+    await aport.click();
+    await page.locator(".fin-modal").getByText("Aportación a inversión").waitFor();
+    await page.locator(".fin-modal").getByRole("button", { name: "Eliminar" }).click();
+    await page.locator(".modal-confirm").getByRole("button", { name: "Eliminar" }).click();
+    await aport.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Patrimonio", exact: true }).click();
+    await fondo.filter({ hasText: "500,00" }).waitFor();
+  });
+
   await step("sin errores de JavaScript", async () => assert.deepEqual(errors, []));
 
   await browser.close();

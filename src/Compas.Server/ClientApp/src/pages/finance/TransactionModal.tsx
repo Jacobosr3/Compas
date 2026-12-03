@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { financeApi } from "../../api";
 import type { FinanceAccountDto, FinanceCategoryDto, FinanceTransactionDto, FinanceTxKind } from "../../api/types";
 import { toDateInputValue } from "../../utils/format";
+import { fmtEur } from "../../utils/money";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { FinModal, FormActions, MoneyField } from "./parts";
 import { SharesChecklist, SharesEditor } from "./Shares";
@@ -27,6 +28,25 @@ export function TransactionModal({
   accounts: FinanceAccountDto[];
   categories: FinanceCategoryDto[];
   defaultKind?: FinanceTxKind;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  if (tx?.isInvestment) return <InvestmentTxModal tx={tx} onClose={onClose} onSaved={onSaved} />;
+  return <TxForm tx={tx} accounts={accounts} categories={categories} defaultKind={defaultKind} onClose={onClose} onSaved={onSaved} />;
+}
+
+function TxForm({
+  tx,
+  accounts,
+  categories,
+  defaultKind,
+  onClose,
+  onSaved,
+}: {
+  tx: FinanceTransactionDto | null;
+  accounts: FinanceAccountDto[];
+  categories: FinanceCategoryDto[];
+  defaultKind: FinanceTxKind;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -211,6 +231,63 @@ export function TransactionModal({
         <ConfirmModal
           title="Eliminar movimiento"
           message="El saldo de la cuenta se recalculará sin este movimiento."
+          onConfirm={async () => {
+            await financeApi.deleteTransaction(tx.id);
+            onSaved();
+            onClose();
+          }}
+          onCancel={() => setConfirmDelete(false)}
+        />
+      )}
+    </FinModal>
+  );
+}
+
+/** Aportación a una inversión (la registra un recurrente): solo se cambian fecha y concepto; borrarla devuelve las participaciones. */
+function InvestmentTxModal({ tx, onClose, onSaved }: { tx: FinanceTransactionDto; onClose: () => void; onSaved: () => void }) {
+  const [date, setDate] = useState(tx.date);
+  const [note, setNote] = useState(tx.note ?? "");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { saving, error, run } = useSaver();
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const input = {
+      accountId: tx.accountId,
+      date,
+      amountCents: tx.amountCents,
+      kind: tx.kind,
+      categoryId: null,
+      transferAccountId: null,
+      note: note.trim() || null,
+    };
+    run(() => financeApi.updateTransaction(tx.id, input), () => {
+      onSaved();
+      onClose();
+    });
+  }
+
+  return (
+    <FinModal title="Aportación a inversión" onClose={onClose}>
+      <form onSubmit={submit}>
+        <div className="fin-hero-num small">{fmtEur(tx.amountCents)}</div>
+        <p className="fin-hint fin-hint-top">
+          De {tx.accountName} a {tx.holdingName ?? "una inversión que ya no existe"}. Para cambiar el importe, bórrala y ajusta el recurrente.
+        </p>
+        <div className="field">
+          <label htmlFor="inv-date">Fecha</label>
+          <input id="inv-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        </div>
+        <div className="field">
+          <label htmlFor="inv-note">Concepto</label>
+          <input id="inv-note" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <FormActions saving={saving} error={error} onCancel={onClose} onDelete={() => setConfirmDelete(true)} />
+      </form>
+      {confirmDelete && (
+        <ConfirmModal
+          title="Eliminar aportación"
+          message="El dinero vuelve a la cuenta y se quitan de la inversión las participaciones que compró."
           onConfirm={async () => {
             await financeApi.deleteTransaction(tx.id);
             onSaved();
