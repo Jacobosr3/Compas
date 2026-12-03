@@ -1,0 +1,85 @@
+namespace Compas.Api.Dtos;
+
+// Finanzas: todos los importes en céntimos (long) y las fechas como "yyyy-MM-dd".
+
+public record FinanceAccountDto(
+    int Id, string Name, string Type, string Currency, long InitialBalanceCents, long BalanceCents,
+    string Color, bool IsArchived, int SortOrder);
+
+public record FinanceAccountInput(string Name, string Type, long InitialBalanceCents, string? Color, bool? IsArchived, int? SortOrder);
+
+public record FinanceCategoryDto(int Id, string Name, string Kind, string Color, string? Emoji, bool IsArchived);
+
+public record FinanceCategoryInput(string Name, string Kind, string? Color, string? Emoji, bool? IsArchived);
+
+public record FinanceTransactionDto(
+    int Id, int AccountId, string AccountName, string Date, long AmountCents, string Kind,
+    int? CategoryId, string? CategoryName, string? CategoryColor, string? CategoryEmoji,
+    int? TransferAccountId, string? TransferAccountName, string? Note, int? RecurringId);
+
+/// <summary>Kind: expense, income o transfer (con TransferAccountId). AmountCents siempre positivo.</summary>
+public record FinanceTransactionInput(
+    int AccountId, string Date, long AmountCents, string Kind, int? CategoryId, int? TransferAccountId, string? Note);
+
+/// <summary>Fila de un CSV ya interpretada en el cliente: importe con signo (negativo = gasto).</summary>
+public record FinanceImportRow(string Date, long AmountCents, string? Note, int? CategoryId);
+
+public record FinanceImportInput(int AccountId, List<FinanceImportRow> Rows);
+
+public record FinanceImportResult(int Imported, int Skipped);
+
+public record FinanceBudgetDto(
+    int Id, int CategoryId, string CategoryName, string CategoryColor, string? CategoryEmoji,
+    long MonthlyLimitCents, long SpentCents);
+
+public record FinanceBudgetInput(int CategoryId, long MonthlyLimitCents);
+
+public record FinanceRecurringDto(
+    int Id, string Name, long AmountCents, string Kind, int AccountId, string AccountName,
+    int? CategoryId, string? CategoryName, string? CategoryColor, string? CategoryEmoji,
+    string Frequency, int AnchorDay, string NextDate, bool IsActive, long MonthlyEquivalentCents);
+
+public record FinanceRecurringInput(
+    string Name, long AmountCents, string Kind, int AccountId, int? CategoryId, string Frequency, string NextDate, bool? IsActive);
+
+public record FinanceDebtDto(
+    int Id, string Name, long OutstandingCents, double InterestRatePct, long MonthlyPaymentCents, string? Notes,
+    int? MonthsLeft, string UpdatedAt);
+
+public record FinanceDebtInput(string Name, long OutstandingCents, double InterestRatePct, long MonthlyPaymentCents, string? Notes);
+
+public record FinanceHoldingDto(
+    int Id, string Name, string Kind, string? Symbol, decimal Quantity, long CostBasisCents, decimal UnitPrice,
+    long ValueCents, long GainCents, string PriceUpdatedAt);
+
+public record FinanceHoldingInput(string Name, string Kind, string? Symbol, decimal Quantity, long CostBasisCents, decimal UnitPrice);
+
+public record FinanceUpcomingDto(int RecurringId, string Name, string Date, long AmountCents, string Kind, string? CategoryEmoji);
+
+public record FinanceHistoryPointDto(string Month, long NetWorthCents);
+
+public record FinanceCategorySpendDto(int? CategoryId, string Name, string Color, string? Emoji, long AmountCents);
+
+/// <summary>Todo lo que necesita la pantalla de resumen.</summary>
+public record FinanceOverviewDto(
+    bool HasData,
+    long NetWorthCents, long AssetsCents, long LiabilitiesCents,
+    long LiquidCents, long AccountsCents, long InvestmentsCents, long DebtsCents,
+    string Month, long MonthIncomeCents, long MonthExpenseCents,
+    long AvgMonthlyIncomeCents, long AvgMonthlyExpenseCents, int MonthsOfData,
+    List<FinanceAccountDto> Accounts,
+    List<FinanceBudgetDto> Budgets,
+    List<FinanceUpcomingDto> Upcoming,
+    List<FinanceHistoryPointDto> History,
+    List<FinanceCategorySpendDto> MonthByCategory,
+    int RecurringPosted);
+
+/// <summary>Mode: cash (pago de una vez) o financed (a plazos, con Months e InterestRatePct).</summary>
+public record FinanceAffordInput(long PriceCents, string Mode, int? Months, double? InterestRatePct, int? BufferMonths);
+
+/// <summary>Verdict: yes, tight o no.</summary>
+public record FinanceAffordResultDto(
+    string Verdict, string Headline, List<string> Reasons,
+    long LiquidCents, long LiquidAfterCents, long BufferCents,
+    long AvgMonthlyIncomeCents, long AvgMonthlyExpenseCents, long MonthlyFreeCents,
+    long? MonthlyPaymentCents, long? TotalInterestCents, int? MonthsToSave, double? DebtRatioPct, int MonthsOfData);

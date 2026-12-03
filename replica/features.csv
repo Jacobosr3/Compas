@@ -1,0 +1,23 @@
+feature,area,priority,original,clone,notes
+Crear cuentas (banco efectivo ahorro) con saldo inicial,cuentas,must,yes,yes,
+Patrimonio neto (activos menos deudas) al día,patrimonio,must,yes,yes,
+Registrar gasto ingreso y transferencia,movimientos,must,yes,yes,
+Editar y borrar movimientos,movimientos,must,yes,yes,
+Lista de movimientos agrupada por día con filtros,movimientos,must,yes,yes,suposición sobre filtros
+Categorías con color,movimientos,must,yes,yes,suposición
+Resumen del mes (ingresos gastos ahorro),resumen,must,yes,yes,suposición
+¿Me lo puedo permitir? con datos reales,simular,must,yes,yes,core loop
+Simulador de préstamo,simular,must,yes,yes,
+Simulador de hipoteca,simular,must,yes,yes,
+Simulador de ahorro,simular,must,yes,yes,
+Presupuestos mensuales por categoría,presupuestos,must,yes,yes,
+Recurrentes que se registran solos,recurrentes,must,yes,yes,
+Deudas con pendiente interés y cuota,patrimonio,should,yes,yes,
+Inversiones y cripto (posiciones con valor),patrimonio,should,yes,yes,precio manual
+Importar movimientos desde CSV,importar,should,yes,yes,
+Evolución del patrimonio en el tiempo,patrimonio,should,yes,yes,12 meses; inversiones y deudas a valor actual (aprox.)
+Informe mensual exportable (PDF),informes,could,yes,no,pendiente
+Gestión de vivienda,patrimonio,could,yes,skip,sin descripción pública
+Importación con IA,importar,could,yes,skip,sin descripción pública
+Widget de iPhone,plataforma,should,yes,skip,PWA sin widgets nativos
+Precios de mercado automáticos,patrimonio,could,yes,skip,necesita proveedor y clave

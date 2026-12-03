@@ -1,0 +1,41 @@
+# Finanzas: registro de la construcción y pendientes
+
+Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supabase.
+
+## Qué hay
+- **Backend** (`src/Compas.Api`): `Models/Finance.cs`, `Services/FinanceService.cs`,
+  `Controllers/FinanceController.cs` (rutas `/api/finance/...`), migración EF `AddFinance` (SQLite, desarrollo)
+  y `scripts/add_finance_postgres.sql` (Postgres/Supabase, idempotente, con RLS como el resto de tablas).
+  Todo filtrado por usuario; dinero en céntimos (`long`).
+- **Frontend** (`ClientApp/src`): pestaña **Finanzas** en la barra (entre Proyectos y Perfil), ruta `/finanzas`,
+  `pages/finance/*`, `styles/finance.css`, `utils/money.ts`.
+  Secciones: Resumen · Movimientos · Patrimonio · Presupuestos · Recurrentes · Simular · Importar · Categorías.
+
+## Cómo se ha probado
+- API con curl (SQLite): cuentas, movimientos, transferencias, validaciones, aislamiento entre usuarios,
+  recurrente con día 31, importación sin duplicados, veredictos.
+- `node replica/tests/finance-e2e.cjs`: **15/15** contra SQLite y **15/15 contra Postgres 16 local**
+  con el esquema creado por `add_finance_postgres.sql` (el script se ejecutó dos veces: es idempotente
+  y su esquema coincide con el modelo EF en columnas, índices y claves).
+- Funciones de `utils/money.ts` (importes «1.234,56», CSV, cuota, amortización, ahorro).
+- `npm run build` y `npm run lint` limpios; `dotnet build` sin avisos.
+
+## Fallos encontrados y arreglados durante las pruebas
+1. Al abrir Finanzas por primera vez se creaban las categorías de partida dos veces (peticiones simultáneas).
+   → índice único (usuario, tipo, nombre). En el log aparece un `duplicate key` capturado: es esperado.
+2. Volver a elegir el mismo CSV no hacía nada. → se vacía el selector de archivo tras leerlo.
+3. El servidor corre en modo de globalización invariante: formato de euros y búsqueda sin tildes hechos a mano.
+4. Desbordes en móvil (selector de importe del CSV y botón de importar).
+
+## Pendiente (para ti)
+1. **Revisar en local** la rama y decidir si se fusiona a `master`.
+2. **Antes de desplegar:** ejecutar `scripts/add_finance_postgres.sql` en Supabase (SQL editor o MCP).
+   Sin esas tablas, la sección Finanzas dará error en producción (el resto de la app no se ve afectada).
+3. Push / merge a `master` → despliegue en Vercel.
+
+## Fuera de alcance o por hacer
+- Informe mensual en PDF (could).
+- Precios de mercado automáticos (necesita proveedor y clave), widget de iPhone, importación con IA,
+  gestión de vivienda: no hay descripción pública ni API.
+- El histórico de patrimonio usa el valor actual de inversiones y deudas (no guardan historia).
+- Idea: herramienta MCP `get_finance_summary` para que Claude consulte tus finanzas.

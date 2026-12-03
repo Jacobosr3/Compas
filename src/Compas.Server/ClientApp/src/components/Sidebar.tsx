@@ -25,6 +25,18 @@ const items = [
     ),
   },
   {
+    to: "/finanzas",
+    label: "Finanzas",
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M4 7.5A2.5 2.5 0 016.5 5H18a1 1 0 011 1v2" />
+        <path d="M4 7.5V17a2 2 0 002 2h13a1 1 0 001-1v-3" />
+        <path d="M20 9h-4.5a2.5 2.5 0 000 5H20a1 1 0 001-1v-3a1 1 0 00-1-1z" />
+        <circle cx="16" cy="11.5" r=".6" fill="currentColor" />
+      </svg>
+    ),
+  },
+  {
     to: "/perfil",
     label: "Perfil",
     icon: (
