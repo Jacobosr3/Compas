@@ -9,10 +9,12 @@ import { SharesChecklist, SharesEditor } from "./Shares";
 import { useApiData } from "../../hooks/useApiData";
 import { newShareDraft, sharesFromDrafts, useSaver, type ShareDraft } from "./helpers";
 
-const KINDS: { value: FinanceTxKind; label: string }[] = [
+type FormKind = FinanceTxKind | "investment";
+const KINDS: { value: FormKind; label: string }[] = [
   { value: "expense", label: "Gasto" },
   { value: "income", label: "Ingreso" },
   { value: "transfer", label: "Transferencia" },
+  { value: "investment", label: "Inversión" },
 ];
 
 /** Alta y edición de un movimiento. La categoría se elige con un toque; la cuenta recuerda la última usada. */
@@ -53,7 +55,13 @@ function TxForm({
   const active = accounts.filter((a) => !a.isArchived || a.id === tx?.accountId || a.id === tx?.transferAccountId);
   const lastAccount = Number(readLast()) || 0;
   const firstAccount = active.find((a) => a.id === lastAccount)?.id ?? active[0]?.id ?? 0;
-  const [kind, setKind] = useState<FinanceTxKind>(tx?.kind ?? defaultKind);
+  const [kind, setKind] = useState<FormKind>(tx?.kind ?? defaultKind);
+  const invest = kind === "investment";
+  const moves = kind === "transfer" || invest; // dinero que cambia de sitio: sin categoría
+  // Las inversiones solo hacen falta (y solo se cargan) al elegir «Inversión»; una aportación no se convierte en otra cosa al editar.
+  const holdings = useApiData(() => (invest ? financeApi.holdings() : Promise.resolve([])), [invest]);
+  const [holdingId, setHoldingId] = useState<number | null>(null);
+  const kinds = tx ? KINDS.filter((k) => k.value !== "investment") : KINDS;
   const [amount, setAmount] = useState<number | null>(tx?.amountCents ?? null);
   const [accountId, setAccountId] = useState<number>(tx?.accountId ?? firstAccount);
   const [transferTo, setTransferTo] = useState<number>(tx?.transferAccountId ?? active.find((a) => a.id !== firstAccount)?.id ?? 0);
@@ -75,7 +83,7 @@ function TxForm({
 
   const cats = categories.filter((c) => c.kind === kind && (!c.isArchived || c.id === tx?.categoryId));
 
-  function changeKind(k: FinanceTxKind) {
+  function changeKind(k: FormKind) {
     setKind(k);
     if (k !== kind) setCategoryId(null);
   }
@@ -85,6 +93,7 @@ function TxForm({
     if (!amount || amount <= 0) return setError("Escribe un importe mayor que 0.");
     if (!accountId) return setError("Primero crea una cuenta en Patrimonio.");
     if (kind === "transfer" && (!transferTo || transferTo === accountId)) return setError("Elige otra cuenta de destino.");
+    if (invest && !holdingId) return setError("Elige la inversión a la que aportar.");
     let shareList: { name: string; amountCents: number }[] | undefined;
     if (shared !== null) {
       shareList = [];
@@ -104,8 +113,9 @@ function TxForm({
       date,
       amountCents: amount,
       kind,
-      categoryId: kind === "transfer" ? null : categoryId,
+      categoryId: moves ? null : categoryId,
       transferAccountId: kind === "transfer" ? transferTo : null,
+      holdingId: invest ? holdingId : null,
       note: note.trim() || null,
     };
     writeLast(String(accountId));
@@ -119,7 +129,7 @@ function TxForm({
     <FinModal title={tx ? "Editar movimiento" : "Nuevo movimiento"} onClose={onClose}>
       <form onSubmit={submit}>
         <div className="segmented fin-kind" role="tablist" aria-label="Tipo de movimiento">
-          {KINDS.map((k) => (
+          {kinds.map((k) => (
             <button
               key={k.value}
               type="button"
@@ -135,7 +145,7 @@ function TxForm({
 
         <MoneyField label="Importe" cents={amount} onChange={setAmount} autoFocus={!tx} big />
 
-        {kind !== "transfer" && (
+        {!moves && (
           <div className="field">
             <label>Categoría</label>
             <div className="fin-cat-grid">
@@ -158,7 +168,7 @@ function TxForm({
 
         <div className="field-row">
           <div className="field">
-            <label htmlFor="tx-account">{kind === "transfer" ? "Desde" : kind === "income" ? "A la cuenta" : "Desde la cuenta"}</label>
+            <label htmlFor="tx-account">{moves ? "Desde" : kind === "income" ? "A la cuenta" : "Desde la cuenta"}</label>
             <select id="tx-account" value={accountId} onChange={(e) => setAccountId(Number(e.target.value))}>
               {active.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -180,6 +190,18 @@ function TxForm({
                   ))}
               </select>
             </div>
+          ) : invest ? (
+            <div className="field">
+              <label htmlFor="tx-holding">A la inversión</label>
+              <select id="tx-holding" value={holdingId ?? ""} onChange={(e) => setHoldingId(e.target.value ? Number(e.target.value) : null)}>
+                <option value="">Elige…</option>
+                {(holdings.data ?? []).map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           ) : (
             <div className="field">
               <label htmlFor="tx-date">Fecha</label>
@@ -187,11 +209,18 @@ function TxForm({
             </div>
           )}
         </div>
-        {kind === "transfer" && (
+        {moves && (
           <div className="field">
             <label htmlFor="tx-date2">Fecha</label>
             <input id="tx-date2" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
           </div>
+        )}
+        {invest && holdings.data && (
+          <p className="fin-hint fin-hint-top">
+            {holdings.data.length === 0
+              ? "Aún no tienes inversiones. Añádela primero en Patrimonio → Inversiones."
+              : "Sale de la cuenta y compra participaciones al precio actual de la inversión: no cuenta como gasto y tu patrimonio no baja."}
+          </p>
         )}
 
         <div className="field">

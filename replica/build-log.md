@@ -72,3 +72,10 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 - La aportación solo deja cambiar fecha y concepto. Borrar la inversión borra su recurrente (las aportaciones pasadas quedan).
 - Migración EF `AddFinanceInvestmentRecurring` y `scripts/add_finance_investment_recurring_postgres.sql` (aplicado en Supabase).
 - E2E 18/18 en SQLite y en Postgres 16 local.
+
+## Aportación a inversión desde «+»
+
+- Cuarta pestaña «Inversión» en el modal de nuevo movimiento: cuenta de origen, inversión, fecha y concepto.
+  La API acepta `kind: "investment"` + `holdingId` solo al crear y lo guarda como la aportación de los recurrentes
+  (misma función `Contribute`). Sin cambios de esquema.
+- E2E 19/19 (SQLite).

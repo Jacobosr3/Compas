@@ -211,7 +211,7 @@
 .fin-modal { max-width: 500px; }
 .fin-modal-wide { max-width: 640px; }
 .fin-kind { display: flex; margin-bottom: 16px; }
-.fin-kind-btn { flex: 1; padding: 8px 10px; border-radius: var(--radius-buttons); color: var(--muted); font-size: 13px; font-weight: 500; }
+.fin-kind-btn { flex: 1; padding: 8px 6px; border-radius: var(--radius-buttons); color: var(--muted); font-size: 13px; font-weight: 500; }
 .fin-kind-btn.active.expense { background: color-mix(in srgb, var(--color-ember) 18%, transparent); color: #ffb4b6; }
 .fin-kind-btn.active.income { background: color-mix(in srgb, var(--color-ok) 18%, transparent); color: #a7f3d0; }
 .fin-kind-btn.active.transfer { background: color-mix(in srgb, var(--color-accent) 18%, transparent); color: #bae6fd; }

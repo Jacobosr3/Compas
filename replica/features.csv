@@ -24,3 +24,4 @@ Precios de mercado automáticos,patrimonio,could,yes,skip,necesita proveedor y c
 Gastos recurrentes compartidos con cobro por persona,recurrentes,should,no,yes,petición propia: no está en el original
 Gastos puntuales compartidos desde «+» (reparto editable),movimientos,should,no,yes,petición propia: no está en el original
 Recurrentes de inversión (aportación periódica desde una cuenta),recurrentes,should,no,yes,petición propia: compra participaciones al precio actual
+Aportación puntual a inversión desde «+»,movimientos,should,no,yes,petición propia

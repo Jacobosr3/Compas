@@ -497,7 +497,9 @@ export interface FinanceTransactionInput {
   accountId: number;
   date: string;
   amountCents: number;
-  kind: FinanceTxKind;
+  /** "investment" solo al crear: aportación a holdingId (se guarda como transferencia hacia la inversión). */
+  kind: FinanceTxKind | "investment";
+  holdingId?: number | null;
   categoryId: number | null;
   transferAccountId: number | null;
   note: string | null;

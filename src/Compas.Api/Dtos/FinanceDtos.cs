@@ -19,10 +19,11 @@ public record FinanceTransactionDto(
     int? HoldingId = null, string? HoldingName = null, bool IsInvestment = false);
 
 /// <summary>Kind: expense, income o transfer (con TransferAccountId). AmountCents siempre positivo.
-/// Shares: solo gastos; null deja el reparto como está, lista vacía lo quita.</summary>
+/// Shares: solo gastos; null deja el reparto como está, lista vacía lo quita.
+/// Kind "investment" (solo al crear) con HoldingId: aportación de la cuenta a esa inversión.</summary>
 public record FinanceTransactionInput(
     int AccountId, string Date, long AmountCents, string Kind, int? CategoryId, int? TransferAccountId, string? Note,
-    List<FinanceShareInput>? Shares = null);
+    List<FinanceShareInput>? Shares = null, int? HoldingId = null);
 
 /// <summary>Fila de un CSV ya interpretada en el cliente: importe con signo (negativo = gasto).</summary>
 public record FinanceImportRow(string Date, long AmountCents, string? Note, int? CategoryId);

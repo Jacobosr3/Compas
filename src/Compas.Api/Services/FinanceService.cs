@@ -346,8 +346,37 @@ public class FinanceService
         return ToDto(t);
     }
 
+    /// <summary>Aportación puntual a una inversión: sale de la cuenta y compra participaciones al precio actual.</summary>
+    private async Task<FinanceTransactionDto> CreateContributionAsync(FinanceTransactionInput input, CancellationToken ct)
+    {
+        Cents(input.AmountCents, "amountCents");
+        var date = ParseDate(input.Date, "date");
+        if (!await _db.FinanceAccounts.AnyAsync(a => a.Id == input.AccountId, ct)) throw new ArgumentException("La cuenta no existe.");
+        if (input.HoldingId is not { } hid) throw new ArgumentException("Elige la inversión a la que aportar.");
+        var h = await _db.FinanceHoldings.FirstOrDefaultAsync(x => x.Id == hid, ct) ?? throw new ArgumentException("La inversión no existe.");
+        var t = Contribute(h, input.AccountId, date, input.AmountCents);
+        t.Note = Optional(input.Note, 300) ?? $"Aportación a {h.Name}";
+        _db.FinanceTransactions.Add(t);
+        await _db.SaveChangesAsync(ct);
+        return await LoadDtoAsync(t.Id, ct);
+    }
+
+    /// <summary>Suma participaciones y lo invertido a la posición y devuelve el movimiento (transferencia sin cuenta de destino).</summary>
+    private static FinanceTransaction Contribute(FinanceHolding h, int accountId, DateTime date, long cents)
+    {
+        if (h.UnitPrice <= 0) throw new ArgumentException($"Pon primero el precio actual de «{h.Name}» para saber cuántas participaciones compras.");
+        var units = Math.Round(cents / 100m / h.UnitPrice, 10);
+        h.Quantity += units;
+        h.CostBasisCents += cents;
+        return new FinanceTransaction
+        {
+            AccountId = accountId, Date = date, AmountCents = cents, Kind = "transfer", HoldingId = h.Id, HoldingUnits = units,
+        };
+    }
+
     public async Task<FinanceTransactionDto> CreateTransactionAsync(FinanceTransactionInput input, CancellationToken ct)
     {
+        if (input.Kind == "investment") return await CreateContributionAsync(input, ct);
         var t = await ValidateAsync(new FinanceTransaction(), input, ct);
         var shares = ValidShares(input.Shares, t.Kind, t.AmountCents);
         t.Shares = shares.Select(x => new FinanceTransactionShare { Name = x.Name, AmountCents = x.AmountCents }).ToList();
@@ -629,14 +658,10 @@ public class FinanceService
                 {
                     // Aportación: sale de la cuenta como transferencia y compra participaciones al precio actual.
                     if (r.Holding is not { UnitPrice: > 0 } h) continue;
-                    var units = Math.Round(r.AmountCents / 100m / h.UnitPrice, 10);
-                    h.Quantity += units;
-                    h.CostBasisCents += r.AmountCents;
-                    _db.FinanceTransactions.Add(new FinanceTransaction
-                    {
-                        AccountId = r.AccountId, Date = d, AmountCents = r.AmountCents, Kind = "transfer",
-                        Note = r.Name, RecurringId = r.Id, HoldingId = h.Id, HoldingUnits = units,
-                    });
+                    var c = Contribute(h, r.AccountId, d, r.AmountCents);
+                    c.Note = r.Name;
+                    c.RecurringId = r.Id;
+                    _db.FinanceTransactions.Add(c);
                     posted++;
                     continue;
                 }

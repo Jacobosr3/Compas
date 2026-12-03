@@ -295,6 +295,26 @@ async function step(name, fn) {
     await fondo.filter({ hasText: "500,00" }).waitFor();
   });
 
+  await step("F13 aportación puntual a inversión desde «+»", async () => {
+    await page.locator(".fin-add").click();
+    await page.getByRole("tab", { name: "Inversión" }).click();
+    await page.getByLabel("Importe").fill("50");
+    await page.getByLabel("A la inversión").selectOption({ label: "Fondo indexado" });
+    await shot("e2e-10-aportacion");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.getByRole("button", { name: "Patrimonio", exact: true }).click();
+    const fondo = page.locator(".fin-row", { hasText: "Fondo indexado" });
+    await fondo.filter({ hasText: "550,00" }).waitFor();
+    assert.match(await fondo.innerText(), /11 × 50/);
+    await page.getByRole("button", { name: "Movimientos", exact: true }).click();
+    const aport = page.locator(".fin-tx", { hasText: "Aportación a Fondo indexado" }).filter({ hasText: "Banco principal → Fondo indexado" });
+    await aport.filter({ hasText: "50,00" }).waitFor();
+    // Al editarla solo se cambian fecha y concepto.
+    await aport.click();
+    await page.locator(".fin-modal").getByText("Aportación a inversión").waitFor();
+    await page.keyboard.press("Escape");
+  });
+
   await step("sin errores de JavaScript", async () => assert.deepEqual(errors, []));
 
   await browser.close();
