@@ -1,0 +1,857 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Compas.Api.Data;
+using Compas.Api.Dtos;
+using Compas.Api.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace Compas.Api.Services;
+
+/// <summary>
+/// Finanzas personales: cuentas, movimientos, categorías, presupuestos, recurrentes, deudas, inversiones,
+/// patrimonio neto y el veredicto «¿me lo puedo permitir?». Todo se filtra por el usuario de la sesión (CompasDbContext).
+/// </summary>
+public class FinanceService
+{
+    public static readonly string[] AccountTypes = ["cash", "bank", "savings", "investment", "other"];
+    /// <summary>Cuentas con dinero disponible para gastar.</summary>
+    public static readonly string[] LiquidTypes = ["cash", "bank", "savings"];
+    public static readonly string[] CategoryKinds = ["expense", "income"];
+    public static readonly string[] TransactionKinds = ["expense", "income", "transfer"];
+    public static readonly string[] Frequencies = ["weekly", "monthly", "yearly"];
+    public static readonly string[] HoldingKinds = ["stock", "fund", "etf", "crypto", "other"];
+
+    private const long MaxCents = 1_000_000_000_00; // mil millones de euros: cualquier cifra mayor es un error de tecleo
+
+    private readonly CompasDbContext _db;
+
+    public FinanceService(CompasDbContext db) => _db = db;
+
+    // ---------------- utilidades ----------------
+
+    private static string D(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static DateTime ParseDate(string? text, string field) =>
+        text is { Length: > 0 } && WorkoutService.TryParseDate(text, out var d)
+            ? d.Date
+            : throw new ArgumentException($"'{field}' debe tener el formato yyyy-MM-dd.");
+
+    private static string Required(string? text, string field, int max)
+    {
+        var t = text?.Trim() ?? "";
+        if (t.Length == 0) throw new ArgumentException($"'{field}' es obligatorio.");
+        if (t.Length > max) throw new ArgumentException($"'{field}' admite como mucho {max} caracteres.");
+        return t;
+    }
+
+    private static string? Optional(string? text, int max)
+    {
+        var t = text?.Trim();
+        if (string.IsNullOrEmpty(t)) return null;
+        return t.Length > max ? t[..max] : t;
+    }
+
+    private static string OneOf(string? value, string[] allowed, string field) =>
+        value is not null && allowed.Contains(value) ? value : throw new ArgumentException($"'{field}' debe ser {string.Join(", ", allowed)}.");
+
+    private static long Cents(long value, string field, bool allowNegative = false, bool allowZero = false)
+    {
+        if (!allowNegative && value < 0) throw new ArgumentException($"'{field}' no puede ser negativo.");
+        if (!allowZero && value == 0) throw new ArgumentException($"'{field}' no puede ser 0.");
+        if (Math.Abs(value) > MaxCents) throw new ArgumentException($"'{field}' es demasiado grande.");
+        return value;
+    }
+
+    private static string Color(string? value, string fallback)
+    {
+        var c = value?.Trim();
+        return c is { Length: 7 or 9 } && c[0] == '#' && c[1..].All(Uri.IsHexDigit) ? c : fallback;
+    }
+
+    private static DateTime MonthStart(DateTime d) => new(d.Year, d.Month, 1);
+
+    /// <summary>Mismo día del mes que <paramref name="anchorDay"/>, o el último día si el mes es más corto.</summary>
+    private static DateTime OnDay(int year, int month, int anchorDay) =>
+        new(year, month, Math.Min(Math.Max(anchorDay, 1), DateTime.DaysInMonth(year, month)));
+
+    internal static DateTime NextOccurrence(DateTime current, string frequency, int anchorDay) => frequency switch
+    {
+        "weekly" => current.AddDays(7),
+        "yearly" => OnDay(current.Year + 1, current.Month, anchorDay),
+        _ => OnDay(current.AddMonths(1).Year, current.AddMonths(1).Month, anchorDay),
+    };
+
+    internal static long MonthlyEquivalent(long amount, string frequency) => frequency switch
+    {
+        "weekly" => (long)Math.Round(amount * 52 / 12.0),
+        "yearly" => (long)Math.Round(amount / 12.0),
+        _ => amount,
+    };
+
+    /// <summary>Cuota mensual de un préstamo con sistema francés (cuota constante).</summary>
+    internal static long LoanPayment(long principal, double annualRatePct, int months)
+    {
+        if (months <= 0) return principal;
+        var r = annualRatePct / 100 / 12;
+        if (r <= 0) return (long)Math.Ceiling(principal / (double)months);
+        var payment = principal * r / (1 - Math.Pow(1 + r, -months));
+        return (long)Math.Round(payment);
+    }
+
+    /// <summary>Meses que faltan para liquidar una deuda con esa cuota (null si la cuota no cubre los intereses).</summary>
+    internal static int? MonthsLeft(long outstanding, double annualRatePct, long payment)
+    {
+        if (outstanding <= 0) return 0;
+        if (payment <= 0) return null;
+        var r = annualRatePct / 100 / 12;
+        if (r <= 0) return (int)Math.Ceiling(outstanding / (double)payment);
+        var interest = outstanding * r;
+        if (payment <= interest) return null;
+        var n = -Math.Log(1 - interest / payment) / Math.Log(1 + r);
+        return (int)Math.Ceiling(n);
+    }
+
+    // ---------------- cuentas ----------------
+
+    private record Flow(int AccountId, int? TransferAccountId, string Kind, long AmountCents, DateTime Date);
+
+    private async Task<List<Flow>> FlowsAsync(CancellationToken ct) =>
+        await _db.FinanceTransactions.AsNoTracking()
+            .Select(t => new Flow(t.AccountId, t.TransferAccountId, t.Kind, t.AmountCents, t.Date))
+            .ToListAsync(ct);
+
+    /// <summary>Saldo de cada cuenta hasta una fecha (incluida), o hasta hoy si no se indica.</summary>
+    private static Dictionary<int, long> Balances(IEnumerable<FinanceAccount> accounts, List<Flow> flows, DateTime? until = null)
+    {
+        var map = accounts.ToDictionary(a => a.Id, a => a.InitialBalanceCents);
+        foreach (var f in flows)
+        {
+            if (until is { } u && f.Date > u) continue;
+            if (map.ContainsKey(f.AccountId))
+                map[f.AccountId] += f.Kind == "income" ? f.AmountCents : -f.AmountCents;
+            if (f.Kind == "transfer" && f.TransferAccountId is { } to && map.ContainsKey(to))
+                map[to] += f.AmountCents;
+        }
+        return map;
+    }
+
+    private static FinanceAccountDto ToDto(FinanceAccount a, long balance) =>
+        new(a.Id, a.Name, a.Type, a.Currency, a.InitialBalanceCents, balance, a.Color, a.IsArchived, a.SortOrder);
+
+    public async Task<List<FinanceAccountDto>> ListAccountsAsync(CancellationToken ct)
+    {
+        var accounts = await _db.FinanceAccounts.AsNoTracking().OrderBy(a => a.IsArchived).ThenBy(a => a.SortOrder).ThenBy(a => a.Name).ToListAsync(ct);
+        var balances = Balances(accounts, await FlowsAsync(ct));
+        return accounts.Select(a => ToDto(a, balances[a.Id])).ToList();
+    }
+
+    public async Task<FinanceAccountDto> SaveAccountAsync(int? id, FinanceAccountInput input, CancellationToken ct)
+    {
+        var name = Required(input.Name, "name", 100);
+        var type = OneOf(input.Type, AccountTypes, "type");
+        Cents(input.InitialBalanceCents, "initialBalanceCents", allowNegative: true, allowZero: true);
+        FinanceAccount a;
+        if (id is { } existing)
+        {
+            a = await _db.FinanceAccounts.FirstOrDefaultAsync(x => x.Id == existing, ct) ?? throw new KeyNotFoundException();
+        }
+        else
+        {
+            a = new FinanceAccount { SortOrder = await _db.FinanceAccounts.CountAsync(ct) };
+            _db.FinanceAccounts.Add(a);
+        }
+        a.Name = name;
+        a.Type = type;
+        a.InitialBalanceCents = input.InitialBalanceCents;
+        a.Color = Color(input.Color, a.Color);
+        if (input.IsArchived is { } arch) a.IsArchived = arch;
+        if (input.SortOrder is { } so) a.SortOrder = so;
+        await _db.SaveChangesAsync(ct);
+        var balances = Balances([a], await FlowsAsync(ct));
+        return ToDto(a, balances[a.Id]);
+    }
+
+    /// <summary>Borra la cuenta y sus movimientos. Si es destino de transferencias de otras cuentas, no se puede: hay que archivarla.</summary>
+    public async Task<bool> DeleteAccountAsync(int id, CancellationToken ct)
+    {
+        var a = await _db.FinanceAccounts.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (a is null) return false;
+        if (await _db.FinanceTransactions.AnyAsync(t => t.TransferAccountId == id, ct))
+            throw new ArgumentException("Esta cuenta recibe transferencias de otras cuentas. Archívala en lugar de borrarla.");
+        _db.FinanceAccounts.Remove(a);
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    // ---------------- categorías ----------------
+
+    private static readonly (string Name, string Kind, string Color, string Emoji)[] DefaultCategories =
+    [
+        ("Supermercado", "expense", "#22c55e", "🛒"),
+        ("Restaurantes", "expense", "#f97316", "🍽️"),
+        ("Transporte", "expense", "#3b82f6", "🚌"),
+        ("Casa", "expense", "#a855f7", "🏠"),
+        ("Facturas", "expense", "#eab308", "💡"),
+        ("Suscripciones", "expense", "#ec4899", "🔁"),
+        ("Ocio", "expense", "#06b6d4", "🎉"),
+        ("Salud", "expense", "#ef4444", "🩺"),
+        ("Ropa", "expense", "#f43f5e", "👕"),
+        ("Otros gastos", "expense", "#94a3b8", "📦"),
+        ("Nómina", "income", "#10b981", "💼"),
+        ("Otros ingresos", "income", "#14b8a6", "💶"),
+    ];
+
+    /// <summary>La primera vez crea unas categorías de partida para no empezar con la lista vacía.</summary>
+    private async Task EnsureCategoriesAsync(CancellationToken ct)
+    {
+        if (await _db.FinanceCategories.AnyAsync(ct)) return;
+        foreach (var c in DefaultCategories)
+            _db.FinanceCategories.Add(new FinanceCategory { Name = c.Name, Kind = c.Kind, Color = c.Color, Emoji = c.Emoji });
+        await _db.SaveChangesAsync(ct);
+    }
+
+    private static FinanceCategoryDto ToDto(FinanceCategory c) => new(c.Id, c.Name, c.Kind, c.Color, c.Emoji, c.IsArchived);
+
+    public async Task<List<FinanceCategoryDto>> ListCategoriesAsync(CancellationToken ct)
+    {
+        await EnsureCategoriesAsync(ct);
+        var list = await _db.FinanceCategories.AsNoTracking().OrderBy(c => c.Kind).ThenBy(c => c.IsArchived).ThenBy(c => c.Name).ToListAsync(ct);
+        return list.Select(ToDto).ToList();
+    }
+
+    public async Task<FinanceCategoryDto> SaveCategoryAsync(int? id, FinanceCategoryInput input, CancellationToken ct)
+    {
+        var name = Required(input.Name, "name", 60);
+        var kind = OneOf(input.Kind, CategoryKinds, "kind");
+        FinanceCategory c;
+        if (id is { } existing)
+            c = await _db.FinanceCategories.FirstOrDefaultAsync(x => x.Id == existing, ct) ?? throw new KeyNotFoundException();
+        else
+        {
+            c = new FinanceCategory();
+            _db.FinanceCategories.Add(c);
+        }
+        c.Name = name;
+        c.Kind = kind;
+        c.Color = Color(input.Color, c.Color);
+        c.Emoji = Optional(input.Emoji, 16);
+        if (input.IsArchived is { } arch) c.IsArchived = arch;
+        await _db.SaveChangesAsync(ct);
+        return ToDto(c);
+    }
+
+    /// <summary>Borra la categoría: sus movimientos quedan sin categoría y su presupuesto desaparece.</summary>
+    public async Task<bool> DeleteCategoryAsync(int id, CancellationToken ct)
+    {
+        var c = await _db.FinanceCategories.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (c is null) return false;
+        _db.FinanceCategories.Remove(c);
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    // ---------------- movimientos ----------------
+
+    private static FinanceTransactionDto ToDto(FinanceTransaction t) => new(
+        t.Id, t.AccountId, t.Account?.Name ?? "", D(t.Date), t.AmountCents, t.Kind,
+        t.CategoryId, t.Category?.Name, t.Category?.Color, t.Category?.Emoji,
+        t.TransferAccountId, t.TransferAccount?.Name, t.Note, t.RecurringId);
+
+    public async Task<List<FinanceTransactionDto>> ListTransactionsAsync(
+        string? from, string? to, int? accountId, int? categoryId, string? kind, string? q, int limit, CancellationToken ct)
+    {
+        var query = _db.FinanceTransactions.AsNoTracking()
+            .Include(t => t.Account).Include(t => t.TransferAccount).Include(t => t.Category).AsQueryable();
+        if (from is { Length: > 0 }) { var f = ParseDate(from, "from"); query = query.Where(t => t.Date >= f); }
+        if (to is { Length: > 0 }) { var tt = ParseDate(to, "to"); query = query.Where(t => t.Date <= tt); }
+        if (accountId is { } acc) query = query.Where(t => t.AccountId == acc || t.TransferAccountId == acc);
+        if (categoryId is { } cat) query = categoryId == 0 ? query.Where(t => t.CategoryId == null && t.Kind != "transfer") : query.Where(t => t.CategoryId == cat);
+        if (kind is { Length: > 0 }) { var k = OneOf(kind, TransactionKinds, "kind"); query = query.Where(t => t.Kind == k); }
+        var take = Math.Clamp(limit, 1, 2000);
+        // Con búsqueda de texto se filtra en memoria, así que primero se traen más filas.
+        var list = await query.OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Take(q is { Length: > 0 } ? 5000 : take).ToListAsync(ct);
+        if (q is { Length: > 0 })
+        {
+            // Búsqueda en memoria: sin distinguir mayúsculas ni acentos, igual en SQLite y en Postgres.
+            var needle = Fold(q);
+            list = list.Where(t => Fold(t.Note ?? "").Contains(needle) || Fold(t.Category?.Name ?? "").Contains(needle)
+                                   || Fold(t.Account?.Name ?? "").Contains(needle)).Take(take).ToList();
+        }
+        return list.Select(ToDto).ToList();
+    }
+
+    private const string Accented = "áàäâãéèëêíìïîóòöôõúùüûñç";
+    private const string Plain = "aaaaaeeeeiiiiooooouuuunc";
+
+    /// <summary>Minúsculas y sin tildes (a mano: con globalización invariante Normalize no descompone).</summary>
+    private static string Fold(string s)
+    {
+        var sb = new StringBuilder(s.Length);
+        foreach (var ch in s.ToLowerInvariant())
+        {
+            var i = Accented.IndexOf(ch);
+            sb.Append(i >= 0 ? Plain[i] : ch);
+        }
+        return sb.ToString();
+    }
+
+    private async Task<FinanceTransaction> ValidateAsync(FinanceTransaction t, FinanceTransactionInput input, CancellationToken ct)
+    {
+        var kind = OneOf(input.Kind, TransactionKinds, "kind");
+        Cents(input.AmountCents, "amountCents");
+        var date = ParseDate(input.Date, "date");
+        if (!await _db.FinanceAccounts.AnyAsync(a => a.Id == input.AccountId, ct)) throw new ArgumentException("La cuenta no existe.");
+        int? transferTo = null;
+        int? category = null;
+        if (kind == "transfer")
+        {
+            if (input.TransferAccountId is not { } dest || !await _db.FinanceAccounts.AnyAsync(a => a.Id == dest, ct))
+                throw new ArgumentException("Elige la cuenta de destino de la transferencia.");
+            if (dest == input.AccountId) throw new ArgumentException("La cuenta de origen y la de destino no pueden ser la misma.");
+            transferTo = dest;
+        }
+        else if (input.CategoryId is { } cat)
+        {
+            var c = await _db.FinanceCategories.AsNoTracking().FirstOrDefaultAsync(x => x.Id == cat, ct) ?? throw new ArgumentException("La categoría no existe.");
+            if (c.Kind != kind) throw new ArgumentException(kind == "expense" ? "Esa categoría es de ingresos." : "Esa categoría es de gastos.");
+            category = cat;
+        }
+        t.AccountId = input.AccountId;
+        t.Date = date;
+        t.AmountCents = input.AmountCents;
+        t.Kind = kind;
+        t.CategoryId = category;
+        t.TransferAccountId = transferTo;
+        t.Note = Optional(input.Note, 300);
+        return t;
+    }
+
+    private async Task<FinanceTransactionDto> LoadDtoAsync(int id, CancellationToken ct)
+    {
+        var t = await _db.FinanceTransactions.AsNoTracking().Include(x => x.Account).Include(x => x.TransferAccount).Include(x => x.Category)
+            .FirstAsync(x => x.Id == id, ct);
+        return ToDto(t);
+    }
+
+    public async Task<FinanceTransactionDto> CreateTransactionAsync(FinanceTransactionInput input, CancellationToken ct)
+    {
+        var t = await ValidateAsync(new FinanceTransaction(), input, ct);
+        _db.FinanceTransactions.Add(t);
+        await _db.SaveChangesAsync(ct);
+        return await LoadDtoAsync(t.Id, ct);
+    }
+
+    public async Task<FinanceTransactionDto?> UpdateTransactionAsync(int id, FinanceTransactionInput input, CancellationToken ct)
+    {
+        var t = await _db.FinanceTransactions.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return null;
+        var recurring = t.RecurringId;
+        var oldDate = t.Date;
+        await ValidateAsync(t, input, ct);
+        // Si se cambia la fecha de uno generado por un recurrente, deja de estar ligado (evita chocar con el índice único).
+        if (recurring is not null && t.Date != oldDate) t.RecurringId = null;
+        await _db.SaveChangesAsync(ct);
+        return await LoadDtoAsync(t.Id, ct);
+    }
+
+    public async Task<bool> DeleteTransactionAsync(int id, CancellationToken ct)
+    {
+        var t = await _db.FinanceTransactions.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return false;
+        _db.FinanceTransactions.Remove(t);
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    internal static string ImportHash(int accountId, DateTime date, long signedCents, string? note) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{accountId}|{D(date)}|{signedCents}|{Fold(note ?? "").Trim()}"))).ToLowerInvariant();
+
+    /// <summary>Importa filas de un CSV. Las que ya se importaron (misma cuenta, fecha, importe y concepto) se saltan.</summary>
+    public async Task<FinanceImportResult> ImportAsync(FinanceImportInput input, CancellationToken ct)
+    {
+        if (!await _db.FinanceAccounts.AnyAsync(a => a.Id == input.AccountId, ct)) throw new ArgumentException("La cuenta no existe.");
+        if (input.Rows is null || input.Rows.Count == 0) throw new ArgumentException("No hay filas que importar.");
+        if (input.Rows.Count > 5000) throw new ArgumentException("Como mucho 5000 filas por importación.");
+        var categories = await _db.FinanceCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Kind, ct);
+        var existing = (await _db.FinanceTransactions.AsNoTracking().Where(t => t.AccountId == input.AccountId && t.ImportHash != null)
+            .Select(t => t.ImportHash!).ToListAsync(ct)).ToHashSet();
+        int imported = 0, skipped = 0;
+        foreach (var row in input.Rows)
+        {
+            if (row.AmountCents == 0 || Math.Abs(row.AmountCents) > MaxCents || !WorkoutService.TryParseDate(row.Date, out var date)) { skipped++; continue; }
+            var note = Optional(row.Note, 300);
+            var hash = ImportHash(input.AccountId, date.Date, row.AmountCents, note);
+            if (!existing.Add(hash)) { skipped++; continue; }
+            var kind = row.AmountCents < 0 ? "expense" : "income";
+            int? category = row.CategoryId is { } c && categories.TryGetValue(c, out var ck) && ck == kind ? c : null;
+            _db.FinanceTransactions.Add(new FinanceTransaction
+            {
+                AccountId = input.AccountId, Date = date.Date, AmountCents = Math.Abs(row.AmountCents), Kind = kind,
+                CategoryId = category, Note = note, ImportHash = hash,
+            });
+            imported++;
+        }
+        await _db.SaveChangesAsync(ct);
+        return new FinanceImportResult(imported, skipped);
+    }
+
+    // ---------------- presupuestos ----------------
+
+    private static DateTime ParseMonth(string? month)
+    {
+        if (month is { Length: > 0 })
+        {
+            if (DateTime.TryParseExact(month, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var m)) return m;
+            throw new ArgumentException("'month' debe tener el formato yyyy-MM.");
+        }
+        return MonthStart(DateTime.Today);
+    }
+
+    public async Task<List<FinanceBudgetDto>> ListBudgetsAsync(string? month, CancellationToken ct)
+    {
+        var start = ParseMonth(month);
+        var end = start.AddMonths(1);
+        var budgets = await _db.FinanceBudgets.AsNoTracking().Include(b => b.Category).ToListAsync(ct);
+        var spent = await _db.FinanceTransactions.AsNoTracking()
+            .Where(t => t.Kind == "expense" && t.Date >= start && t.Date < end && t.CategoryId != null)
+            .GroupBy(t => t.CategoryId!.Value).Select(g => new { g.Key, Sum = g.Sum(x => x.AmountCents) })
+            .ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
+        return budgets
+            .Select(b => new FinanceBudgetDto(b.Id, b.CategoryId, b.Category?.Name ?? "", b.Category?.Color ?? "#94a3b8", b.Category?.Emoji,
+                b.MonthlyLimitCents, spent.GetValueOrDefault(b.CategoryId)))
+            .OrderByDescending(b => b.MonthlyLimitCents > 0 ? b.SpentCents / (double)b.MonthlyLimitCents : 0).ToList();
+    }
+
+    /// <summary>Crea o cambia el presupuesto de una categoría de gasto.</summary>
+    public async Task<FinanceBudgetDto> UpsertBudgetAsync(FinanceBudgetInput input, CancellationToken ct)
+    {
+        Cents(input.MonthlyLimitCents, "monthlyLimitCents");
+        var c = await _db.FinanceCategories.AsNoTracking().FirstOrDefaultAsync(x => x.Id == input.CategoryId, ct) ?? throw new ArgumentException("La categoría no existe.");
+        if (c.Kind != "expense") throw new ArgumentException("Los presupuestos son para categorías de gasto.");
+        var b = await _db.FinanceBudgets.FirstOrDefaultAsync(x => x.CategoryId == input.CategoryId, ct);
+        if (b is null) { b = new FinanceBudget { CategoryId = input.CategoryId }; _db.FinanceBudgets.Add(b); }
+        b.MonthlyLimitCents = input.MonthlyLimitCents;
+        await _db.SaveChangesAsync(ct);
+        return (await ListBudgetsAsync(null, ct)).First(x => x.Id == b.Id);
+    }
+
+    public async Task<bool> DeleteBudgetAsync(int id, CancellationToken ct)
+    {
+        var b = await _db.FinanceBudgets.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (b is null) return false;
+        _db.FinanceBudgets.Remove(b);
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    // ---------------- recurrentes ----------------
+
+    private static FinanceRecurringDto ToDto(FinanceRecurring r) => new(
+        r.Id, r.Name, r.AmountCents, r.Kind, r.AccountId, r.Account?.Name ?? "", r.CategoryId, r.Category?.Name, r.Category?.Color, r.Category?.Emoji,
+        r.Frequency, r.AnchorDay, D(r.NextDate), r.IsActive, MonthlyEquivalent(r.AmountCents, r.Frequency));
+
+    public async Task<List<FinanceRecurringDto>> ListRecurringsAsync(CancellationToken ct)
+    {
+        var list = await _db.FinanceRecurrings.AsNoTracking().Include(r => r.Account).Include(r => r.Category)
+            .OrderByDescending(r => r.IsActive).ThenBy(r => r.NextDate).ToListAsync(ct);
+        return list.Select(ToDto).ToList();
+    }
+
+    public async Task<FinanceRecurringDto> SaveRecurringAsync(int? id, FinanceRecurringInput input, CancellationToken ct)
+    {
+        var name = Required(input.Name, "name", 100);
+        var kind = OneOf(input.Kind, CategoryKinds, "kind");
+        var freq = OneOf(input.Frequency, Frequencies, "frequency");
+        Cents(input.AmountCents, "amountCents");
+        var next = ParseDate(input.NextDate, "nextDate");
+        if (!await _db.FinanceAccounts.AnyAsync(a => a.Id == input.AccountId, ct)) throw new ArgumentException("La cuenta no existe.");
+        int? category = null;
+        if (input.CategoryId is { } cat)
+        {
+            var c = await _db.FinanceCategories.AsNoTracking().FirstOrDefaultAsync(x => x.Id == cat, ct) ?? throw new ArgumentException("La categoría no existe.");
+            if (c.Kind != kind) throw new ArgumentException("La categoría no es del mismo tipo (gasto o ingreso).");
+            category = cat;
+        }
+        FinanceRecurring r;
+        if (id is { } existing)
+            r = await _db.FinanceRecurrings.FirstOrDefaultAsync(x => x.Id == existing, ct) ?? throw new KeyNotFoundException();
+        else
+        {
+            r = new FinanceRecurring();
+            _db.FinanceRecurrings.Add(r);
+        }
+        r.Name = name;
+        r.Kind = kind;
+        r.Frequency = freq;
+        r.AmountCents = input.AmountCents;
+        r.AccountId = input.AccountId;
+        r.CategoryId = category;
+        r.NextDate = next;
+        r.AnchorDay = next.Day;
+        if (input.IsActive is { } active) r.IsActive = active;
+        await _db.SaveChangesAsync(ct);
+        await MaterializeRecurringAsync(DateTime.Today, ct);
+        var saved = await _db.FinanceRecurrings.AsNoTracking().Include(x => x.Account).Include(x => x.Category).FirstAsync(x => x.Id == r.Id, ct);
+        return ToDto(saved);
+    }
+
+    /// <summary>Borra el recurrente. Los movimientos que ya registró se conservan.</summary>
+    public async Task<bool> DeleteRecurringAsync(int id, CancellationToken ct)
+    {
+        var r = await _db.FinanceRecurrings.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (r is null) return false;
+        _db.FinanceRecurrings.Remove(r);
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>
+    /// Registra los recurrentes activos cuya fecha ya llegó (también los atrasados) y avanza su próxima fecha.
+    /// Es idempotente: el índice único (RecurringId, Date) impide duplicados si dos peticiones coinciden.
+    /// </summary>
+    public async Task<int> MaterializeRecurringAsync(DateTime today, CancellationToken ct)
+    {
+        var due = await _db.FinanceRecurrings.Where(r => r.IsActive && r.NextDate <= today).ToListAsync(ct);
+        if (due.Count == 0) return 0;
+        var posted = 0;
+        foreach (var r in due)
+        {
+            var dates = new List<DateTime>();
+            var next = r.NextDate;
+            for (var guard = 0; next <= today && guard < 400; guard++)
+            {
+                dates.Add(next);
+                next = NextOccurrence(next, r.Frequency, r.AnchorDay);
+            }
+            var already = (await _db.FinanceTransactions.Where(t => t.RecurringId == r.Id && dates.Contains(t.Date)).Select(t => t.Date).ToListAsync(ct)).ToHashSet();
+            foreach (var d in dates.Where(d => !already.Contains(d)))
+            {
+                _db.FinanceTransactions.Add(new FinanceTransaction
+                {
+                    AccountId = r.AccountId, Date = d, AmountCents = r.AmountCents, Kind = r.Kind, CategoryId = r.CategoryId,
+                    Note = r.Name, RecurringId = r.Id,
+                });
+                posted++;
+            }
+            r.NextDate = next;
+        }
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Otra petición los registró a la vez: lo suyo ya está guardado.
+            _db.ChangeTracker.Clear();
+            return 0;
+        }
+        return posted;
+    }
+
+    // ---------------- deudas e inversiones ----------------
+
+    private static FinanceDebtDto ToDto(FinanceDebt d) => new(
+        d.Id, d.Name, d.OutstandingCents, d.InterestRatePct, d.MonthlyPaymentCents, d.Notes,
+        MonthsLeft(d.OutstandingCents, d.InterestRatePct, d.MonthlyPaymentCents), D(d.UpdatedAt));
+
+    public async Task<List<FinanceDebtDto>> ListDebtsAsync(CancellationToken ct) =>
+        (await _db.FinanceDebts.AsNoTracking().OrderByDescending(d => d.OutstandingCents).ToListAsync(ct)).Select(ToDto).ToList();
+
+    public async Task<FinanceDebtDto> SaveDebtAsync(int? id, FinanceDebtInput input, CancellationToken ct)
+    {
+        var name = Required(input.Name, "name", 100);
+        Cents(input.OutstandingCents, "outstandingCents", allowZero: true);
+        Cents(input.MonthlyPaymentCents, "monthlyPaymentCents", allowZero: true);
+        if (double.IsNaN(input.InterestRatePct) || input.InterestRatePct < 0 || input.InterestRatePct > 100)
+            throw new ArgumentException("'interestRatePct' debe estar entre 0 y 100.");
+        FinanceDebt d;
+        if (id is { } existing)
+            d = await _db.FinanceDebts.FirstOrDefaultAsync(x => x.Id == existing, ct) ?? throw new KeyNotFoundException();
+        else
+        {
+            d = new FinanceDebt();
+            _db.FinanceDebts.Add(d);
+        }
+        d.Name = name;
+        d.OutstandingCents = input.OutstandingCents;
+        d.InterestRatePct = input.InterestRatePct;
+        d.MonthlyPaymentCents = input.MonthlyPaymentCents;
+        d.Notes = Optional(input.Notes, 1000);
+        d.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        return ToDto(d);
+    }
+
+    public async Task<bool> DeleteDebtAsync(int id, CancellationToken ct)
+    {
+        var d = await _db.FinanceDebts.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (d is null) return false;
+        _db.FinanceDebts.Remove(d);
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    private static long HoldingValue(FinanceHolding h) => (long)Math.Round(h.Quantity * h.UnitPrice * 100m);
+
+    private static FinanceHoldingDto ToDto(FinanceHolding h)
+    {
+        var value = HoldingValue(h);
+        return new(h.Id, h.Name, h.Kind, h.Symbol, h.Quantity, h.CostBasisCents, h.UnitPrice, value, value - h.CostBasisCents, D(h.PriceUpdatedAt));
+    }
+
+    public async Task<List<FinanceHoldingDto>> ListHoldingsAsync(CancellationToken ct) =>
+        (await _db.FinanceHoldings.AsNoTracking().ToListAsync(ct)).Select(ToDto).OrderByDescending(h => h.ValueCents).ToList();
+
+    public async Task<FinanceHoldingDto> SaveHoldingAsync(int? id, FinanceHoldingInput input, CancellationToken ct)
+    {
+        var name = Required(input.Name, "name", 100);
+        var kind = OneOf(input.Kind, HoldingKinds, "kind");
+        if (input.Quantity < 0 || input.Quantity > 1_000_000_000_000m) throw new ArgumentException("'quantity' no es válida.");
+        if (input.UnitPrice < 0 || input.UnitPrice > 1_000_000_000m) throw new ArgumentException("'unitPrice' no es válido.");
+        Cents(input.CostBasisCents, "costBasisCents", allowZero: true);
+        FinanceHolding h;
+        if (id is { } existing)
+            h = await _db.FinanceHoldings.FirstOrDefaultAsync(x => x.Id == existing, ct) ?? throw new KeyNotFoundException();
+        else
+        {
+            h = new FinanceHolding();
+            _db.FinanceHoldings.Add(h);
+        }
+        if (h.UnitPrice != input.UnitPrice || id is null) h.PriceUpdatedAt = DateTime.UtcNow;
+        h.Name = name;
+        h.Kind = kind;
+        h.Symbol = Optional(input.Symbol, 20)?.ToUpperInvariant();
+        h.Quantity = input.Quantity;
+        h.CostBasisCents = input.CostBasisCents;
+        h.UnitPrice = input.UnitPrice;
+        await _db.SaveChangesAsync(ct);
+        return ToDto(h);
+    }
+
+    public async Task<bool> DeleteHoldingAsync(int id, CancellationToken ct)
+    {
+        var h = await _db.FinanceHoldings.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (h is null) return false;
+        _db.FinanceHoldings.Remove(h);
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    // ---------------- resumen y patrimonio ----------------
+
+    /// <summary>Media mensual de ingresos y gastos de los últimos meses completos (hasta 3) con movimientos.</summary>
+    private static (long Income, long Expense, int Months) MonthlyAverages(List<Flow> flows, DateTime today)
+    {
+        var thisMonth = MonthStart(today);
+        var real = flows.Where(f => f.Kind != "transfer").ToList();
+        if (real.Count == 0) return (0, 0, 0);
+        var first = MonthStart(real.Min(f => f.Date));
+        // Meses completos disponibles antes del actual, como mucho 3.
+        var months = Math.Min(3, (thisMonth.Year - first.Year) * 12 + thisMonth.Month - first.Month);
+        DateTime from;
+        double divisor;
+        if (months >= 1)
+        {
+            from = thisMonth.AddMonths(-months);
+            divisor = months;
+            real = real.Where(f => f.Date >= from && f.Date < thisMonth).ToList();
+        }
+        else
+        {
+            // Solo hay datos de este mes: se usa lo que va de mes (mejor que nada, y se avisa en el veredicto).
+            from = thisMonth;
+            divisor = 1;
+            real = real.Where(f => f.Date >= thisMonth && f.Date <= today).ToList();
+        }
+        var income = real.Where(f => f.Kind == "income").Sum(f => f.AmountCents);
+        var expense = real.Where(f => f.Kind == "expense").Sum(f => f.AmountCents);
+        return ((long)Math.Round(income / divisor), (long)Math.Round(expense / divisor), Math.Max(months, 0));
+    }
+
+    public async Task<FinanceOverviewDto> OverviewAsync(CancellationToken ct)
+    {
+        var today = DateTime.Today;
+        var posted = await MaterializeRecurringAsync(today, ct);
+        await EnsureCategoriesAsync(ct);
+
+        var accounts = await _db.FinanceAccounts.AsNoTracking().OrderBy(a => a.IsArchived).ThenBy(a => a.SortOrder).ThenBy(a => a.Name).ToListAsync(ct);
+        var flows = await FlowsAsync(ct);
+        var balances = Balances(accounts, flows);
+        var holdings = await _db.FinanceHoldings.AsNoTracking().ToListAsync(ct);
+        var debts = await _db.FinanceDebts.AsNoTracking().ToListAsync(ct);
+
+        var accountsTotal = accounts.Sum(a => balances[a.Id]);
+        var liquid = accounts.Where(a => !a.IsArchived && LiquidTypes.Contains(a.Type)).Sum(a => balances[a.Id]);
+        var investments = holdings.Sum(HoldingValue);
+        var debtTotal = debts.Sum(d => d.OutstandingCents);
+        // Una cuenta en negativo (p. ej. una tarjeta) cuenta como pasivo, no como activo negativo.
+        var negativeAccounts = accounts.Where(a => balances[a.Id] < 0).Sum(a => -balances[a.Id]);
+        var assets = accountsTotal + negativeAccounts + investments;
+        var liabilities = debtTotal + negativeAccounts;
+
+        var monthStart = MonthStart(today);
+        var monthFlows = flows.Where(f => f.Date >= monthStart && f.Date <= today).ToList();
+        var (avgIncome, avgExpense, monthsOfData) = MonthlyAverages(flows, today);
+
+        // Histórico: saldo de las cuentas al cierre de cada uno de los últimos 12 meses
+        // (inversiones y deudas con su valor actual, porque no guardan historia).
+        var history = new List<FinanceHistoryPointDto>();
+        for (var i = 11; i >= 0; i--)
+        {
+            var m = monthStart.AddMonths(-i);
+            var end = i == 0 ? today : m.AddMonths(1).AddDays(-1);
+            var b = Balances(accounts, flows, end);
+            history.Add(new FinanceHistoryPointDto(m.ToString("yyyy-MM", CultureInfo.InvariantCulture), b.Values.Sum() + investments - debtTotal));
+        }
+
+        var categories = await _db.FinanceCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
+        var monthExpenses = await _db.FinanceTransactions.AsNoTracking()
+            .Where(t => t.Kind == "expense" && t.Date >= monthStart && t.Date <= today)
+            .GroupBy(t => t.CategoryId).Select(g => new { g.Key, Sum = g.Sum(x => x.AmountCents) }).ToListAsync(ct);
+        var byCategory = monthExpenses
+            .Select(x => x.Key is { } id && categories.TryGetValue(id, out var c)
+                ? new FinanceCategorySpendDto(id, c.Name, c.Color, c.Emoji, x.Sum)
+                : new FinanceCategorySpendDto(null, "Sin categoría", "#64748b", null, x.Sum))
+            .OrderByDescending(x => x.AmountCents).ToList();
+
+        var recurrings = await _db.FinanceRecurrings.AsNoTracking().Include(r => r.Category).Where(r => r.IsActive).ToListAsync(ct);
+        var upcoming = new List<FinanceUpcomingDto>();
+        var horizon = today.AddDays(30);
+        foreach (var r in recurrings)
+        {
+            var d = r.NextDate;
+            for (var guard = 0; d <= horizon && guard < 10; guard++)
+            {
+                if (d > today) upcoming.Add(new FinanceUpcomingDto(r.Id, r.Name, D(d), r.AmountCents, r.Kind, r.Category?.Emoji));
+                d = NextOccurrence(d, r.Frequency, r.AnchorDay);
+            }
+        }
+
+        var hasData = accounts.Count > 0 || holdings.Count > 0 || debts.Count > 0;
+        return new FinanceOverviewDto(
+            hasData,
+            assets - liabilities, assets, liabilities,
+            liquid, accountsTotal, investments, debtTotal,
+            monthStart.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+            monthFlows.Where(f => f.Kind == "income").Sum(f => f.AmountCents),
+            monthFlows.Where(f => f.Kind == "expense").Sum(f => f.AmountCents),
+            avgIncome, avgExpense, monthsOfData,
+            accounts.Select(a => ToDto(a, balances[a.Id])).ToList(),
+            await ListBudgetsAsync(null, ct),
+            upcoming.OrderBy(u => u.Date).Take(8).ToList(),
+            history,
+            byCategory,
+            posted);
+    }
+
+    // ---------------- ¿me lo puedo permitir? ----------------
+
+    /// <summary>Formato español a mano (el servidor corre en modo de globalización invariante): 1.234,5 €.</summary>
+    internal static string Eur(long cents)
+    {
+        var neg = cents < 0;
+        var abs = Math.Abs(cents);
+        var whole = (abs / 100).ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '.');
+        var dec = abs % 100;
+        var text = dec == 0 ? whole : $"{whole},{dec:00}";
+        return (neg ? "-" : "") + text + " €";
+    }
+
+    public async Task<FinanceAffordResultDto> AffordAsync(FinanceAffordInput input, CancellationToken ct)
+    {
+        Cents(input.PriceCents, "priceCents");
+        var mode = OneOf(input.Mode, ["cash", "financed"], "mode");
+        var bufferMonths = Math.Clamp(input.BufferMonths ?? 3, 0, 24);
+        var today = DateTime.Today;
+        await MaterializeRecurringAsync(today, ct);
+
+        var accounts = await _db.FinanceAccounts.AsNoTracking().Where(a => !a.IsArchived).ToListAsync(ct);
+        var flows = await FlowsAsync(ct);
+        var balances = Balances(accounts, flows);
+        var liquid = accounts.Where(a => LiquidTypes.Contains(a.Type)).Sum(a => balances[a.Id]);
+        var (avgIncome, avgExpense, monthsOfData) = MonthlyAverages(flows, today);
+        var debts = await _db.FinanceDebts.AsNoTracking().ToListAsync(ct);
+        var debtPayments = debts.Sum(d => d.MonthlyPaymentCents);
+        var free = avgIncome - avgExpense;
+        var buffer = bufferMonths * avgExpense;
+        var reasons = new List<string>();
+        if (monthsOfData == 0)
+            reasons.Add("Aún hay menos de un mes completo de movimientos: el cálculo de ingresos y gastos es provisional.");
+
+        string verdict;
+        string headline;
+        long liquidAfter;
+        long? payment = null, totalInterest = null;
+        int? monthsToSave = null;
+        double? debtRatio = null;
+
+        if (mode == "cash")
+        {
+            liquidAfter = liquid - input.PriceCents;
+            var spare = Math.Max(0, liquid - buffer);
+            if (free > 0 && input.PriceCents > spare)
+                monthsToSave = (int)Math.Ceiling((input.PriceCents - spare) / (double)free);
+            if (liquidAfter >= buffer && liquid > 0)
+            {
+                verdict = "yes";
+                headline = "Sí, te lo puedes permitir";
+                reasons.Add($"Después de pagarlo te quedarían {Eur(liquidAfter)} disponibles.");
+                if (buffer > 0) reasons.Add($"Sigues teniendo tu colchón de {bufferMonths} meses de gastos ({Eur(buffer)}).");
+            }
+            else if (liquidAfter >= 0)
+            {
+                verdict = "tight";
+                headline = "Puedes, pero vas justo";
+                var monthsLeft = avgExpense > 0 ? liquidAfter / (double)avgExpense : 0;
+                reasons.Add($"Te quedarían {Eur(liquidAfter)}: unos {monthsLeft.ToString("0.#", CultureInfo.InvariantCulture).Replace('.', ',')} meses de gastos, por debajo de los {bufferMonths} de colchón.");
+                if (monthsToSave is { } m) reasons.Add($"Si ahorras lo de siempre, en {m} {(m == 1 ? "mes" : "meses")} podrías comprarlo sin tocar el colchón.");
+            }
+            else
+            {
+                verdict = "no";
+                headline = "Ahora mismo no te llega";
+                reasons.Add($"Te faltan {Eur(-liquidAfter)} de dinero disponible.");
+                if (monthsToSave is { } m) reasons.Add($"Ahorrando {Eur(free)} al mes, lo tendrías en {m} {(m == 1 ? "mes" : "meses")} sin tocar el colchón.");
+                else if (free <= 0) reasons.Add("Ahora mismo gastas lo mismo o más de lo que ingresas, así que no estás ahorrando.");
+            }
+        }
+        else
+        {
+            var months = Math.Clamp(input.Months ?? 12, 1, 480);
+            var rate = Math.Clamp(input.InterestRatePct ?? 0, 0, 100);
+            payment = LoanPayment(input.PriceCents, rate, months);
+            totalInterest = payment.Value * months - input.PriceCents;
+            liquidAfter = liquid;
+            debtRatio = avgIncome > 0 ? Math.Round((debtPayments + payment.Value) * 100.0 / avgIncome, 1) : null;
+            var freeAfter = free - payment.Value;
+            if (free > 0 && payment <= free / 2 && (debtRatio is null || debtRatio <= 35))
+            {
+                verdict = "yes";
+                headline = "Sí, la cuota encaja";
+                reasons.Add($"Pagarías {Eur(payment.Value)} al mes y te seguirían sobrando {Eur(freeAfter)}.");
+            }
+            else if (free > 0 && payment <= free && (debtRatio is null || debtRatio <= 45))
+            {
+                verdict = "tight";
+                headline = "Puedes, pero te deja poco margen";
+                reasons.Add($"La cuota de {Eur(payment.Value)} se come gran parte de lo que ahorras ({Eur(free)} al mes).");
+            }
+            else
+            {
+                verdict = "no";
+                headline = "La cuota no te cabe";
+                reasons.Add(free > 0 && payment <= free
+                    ? "Aunque la cuota cabe en tu ahorro mensual, tendrías demasiada parte de tus ingresos comprometida en deudas."
+                    : free > 0
+                    ? $"La cuota de {Eur(payment.Value)} es mayor que lo que ahorras al mes ({Eur(free)})."
+                    : "Ahora mismo no te sobra dinero a final de mes para pagar una cuota.");
+            }
+            if (debtRatio is { } dr) reasons.Add($"Tus deudas se llevarían el {dr.ToString("0.#", CultureInfo.InvariantCulture).Replace('.', ',')} % de tus ingresos (lo recomendable es no pasar del 35 %).");
+            if (totalInterest > 0) reasons.Add($"En intereses pagarías {Eur(totalInterest.Value)} en total.");
+        }
+
+        return new FinanceAffordResultDto(verdict, headline, reasons, liquid, liquidAfter, buffer, avgIncome, avgExpense, free,
+            payment, totalInterest, monthsToSave, debtRatio, monthsOfData);
+    }
+}

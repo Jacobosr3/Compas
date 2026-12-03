@@ -34,6 +34,13 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<ExerciseRule> ExerciseRules => Set<ExerciseRule>();
     public DbSet<MealLog> MealLogs => Set<MealLog>();
     public DbSet<PushDevice> PushDevices => Set<PushDevice>();
+    public DbSet<FinanceAccount> FinanceAccounts => Set<FinanceAccount>();
+    public DbSet<FinanceCategory> FinanceCategories => Set<FinanceCategory>();
+    public DbSet<FinanceTransaction> FinanceTransactions => Set<FinanceTransaction>();
+    public DbSet<FinanceBudget> FinanceBudgets => Set<FinanceBudget>();
+    public DbSet<FinanceRecurring> FinanceRecurrings => Set<FinanceRecurring>();
+    public DbSet<FinanceDebt> FinanceDebts => Set<FinanceDebt>();
+    public DbSet<FinanceHolding> FinanceHoldings => Set<FinanceHolding>();
 
     /// <summary>Claves de Data Protection (ver Program.cs): no pertenecen a ningún usuario.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -57,6 +64,13 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<LiftGoal>().HasQueryFilter(x => x.UserId == CurrentUserId);
 
         modelBuilder.Entity<TrainingSlot>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<FinanceAccount>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<FinanceCategory>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<FinanceTransaction>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<FinanceBudget>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<FinanceRecurring>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<FinanceDebt>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<FinanceHolding>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<ExerciseRule>().HasQueryFilter(x => x.UserId == CurrentUserId);
 
         modelBuilder.Entity<MealLog>().HasQueryFilter(x => x.UserId == CurrentUserId);
@@ -97,6 +111,73 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
             e.HasIndex(r => r.UserId);
             e.Property(r => r.ExerciseName).IsRequired().HasMaxLength(200);
             e.Property(r => r.Notes).HasMaxLength(1000);
+        });
+
+        // ---- Finanzas ----
+        modelBuilder.Entity<FinanceAccount>(e =>
+        {
+            e.HasIndex(a => a.UserId);
+            e.Property(a => a.Name).IsRequired().HasMaxLength(100);
+            e.Property(a => a.Type).IsRequired().HasMaxLength(20);
+            e.Property(a => a.Currency).IsRequired().HasMaxLength(3);
+            e.Property(a => a.Color).IsRequired().HasMaxLength(9);
+        });
+        modelBuilder.Entity<FinanceCategory>(e =>
+        {
+            e.HasIndex(c => c.UserId);
+            e.Property(c => c.Name).IsRequired().HasMaxLength(60);
+            e.Property(c => c.Kind).IsRequired().HasMaxLength(10);
+            e.Property(c => c.Color).IsRequired().HasMaxLength(9);
+            e.Property(c => c.Emoji).HasMaxLength(16);
+        });
+        modelBuilder.Entity<FinanceTransaction>(e =>
+        {
+            e.HasIndex(t => new { t.UserId, t.Date });
+            e.HasIndex(t => t.AccountId);
+            e.HasIndex(t => t.CategoryId);
+            e.HasIndex(t => t.TransferAccountId);
+            // Un recurrente no puede registrarse dos veces el mismo día (aunque lleguen dos peticiones a la vez).
+            e.HasIndex(t => new { t.RecurringId, t.Date }).IsUnique().HasFilter("\"RecurringId\" IS NOT NULL");
+            e.HasIndex(t => new { t.AccountId, t.ImportHash });
+            e.Property(t => t.Kind).IsRequired().HasMaxLength(10);
+            e.Property(t => t.Note).HasMaxLength(300);
+            e.Property(t => t.ImportHash).HasMaxLength(64);
+            e.HasOne(t => t.Account).WithMany().HasForeignKey(t => t.AccountId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(t => t.TransferAccount).WithMany().HasForeignKey(t => t.TransferAccountId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(t => t.Category).WithMany().HasForeignKey(t => t.CategoryId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<FinanceRecurring>().WithMany().HasForeignKey(t => t.RecurringId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<FinanceBudget>(e =>
+        {
+            e.HasIndex(b => new { b.UserId, b.CategoryId }).IsUnique();
+            e.HasIndex(b => b.CategoryId);
+            e.HasOne(b => b.Category).WithMany().HasForeignKey(b => b.CategoryId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<FinanceRecurring>(e =>
+        {
+            e.HasIndex(r => r.UserId);
+            e.HasIndex(r => r.AccountId);
+            e.HasIndex(r => r.CategoryId);
+            e.Property(r => r.Name).IsRequired().HasMaxLength(100);
+            e.Property(r => r.Kind).IsRequired().HasMaxLength(10);
+            e.Property(r => r.Frequency).IsRequired().HasMaxLength(10);
+            e.HasOne(r => r.Account).WithMany().HasForeignKey(r => r.AccountId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(r => r.Category).WithMany().HasForeignKey(r => r.CategoryId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<FinanceDebt>(e =>
+        {
+            e.HasIndex(d => d.UserId);
+            e.Property(d => d.Name).IsRequired().HasMaxLength(100);
+            e.Property(d => d.Notes).HasMaxLength(1000);
+        });
+        modelBuilder.Entity<FinanceHolding>(e =>
+        {
+            e.HasIndex(h => h.UserId);
+            e.Property(h => h.Name).IsRequired().HasMaxLength(100);
+            e.Property(h => h.Kind).IsRequired().HasMaxLength(10);
+            e.Property(h => h.Symbol).HasMaxLength(20);
+            e.Property(h => h.Quantity).HasPrecision(28, 10);
+            e.Property(h => h.UnitPrice).HasPrecision(28, 10);
         });
 
         modelBuilder.Entity<UserProfile>(e =>
