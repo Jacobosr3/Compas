@@ -509,65 +509,124 @@ public class FinanceService
         return null;
     }
 
-    /// <summary>Nombres de las categorías de gasto y de las cuentas activas, para las listas del atajo.</summary>
-    public async Task<(List<string> Categories, List<string> Accounts)> QuickOptionsAsync(CancellationToken ct)
+    /// <summary>"gasto", "Ingreso", "inversión", "transfer"… → expense, income, transfer o investment. Sin tipo: gasto.</summary>
+    internal static string QuickKind(string? kind)
     {
-        await EnsureCategoriesAsync(ct);
-        var cats = await _db.FinanceCategories.AsNoTracking().Where(c => c.Kind == "expense" && !c.IsArchived).OrderBy(c => c.Name).Select(c => c.Name).ToListAsync(ct);
-        var accs = await _db.FinanceAccounts.AsNoTracking().Where(a => !a.IsArchived).OrderBy(a => a.SortOrder).ThenBy(a => a.Id).Select(a => a.Name).ToListAsync(ct);
-        return (cats, accs);
+        var k = Fold(kind ?? "").Trim();
+        if (k.Length == 0 || k.StartsWith("gast") || k == "expense") return "expense";
+        if (k.StartsWith("ingres") || k == "income") return "income";
+        if (k.StartsWith("transf")) return "transfer";
+        if (k.StartsWith("invers") || k.StartsWith("invest") || k.StartsWith("aportac")) return "investment";
+        throw new ArgumentException($"Tipo «{kind}» desconocido: usa Gasto, Ingreso, Transferencia o Inversión.");
+    }
+
+    private const string Arrow = " → ";
+
+    private Task<List<FinanceAccount>> ActiveAccountsAsync(CancellationToken ct) =>
+        _db.FinanceAccounts.AsNoTracking().Where(a => !a.IsArchived).OrderBy(a => a.SortOrder).ThenBy(a => a.Id).ToListAsync(ct);
+
+    /// <summary>
+    /// Opciones del segundo paso del atajo según el tipo: categorías de gasto o de ingreso, «Cuenta → Cuenta» para
+    /// transferencias o «Cuenta → Inversión» para aportaciones. El atajo las muestra en «Elegir de la lista».
+    /// </summary>
+    public async Task<List<string>> QuickOptionsAsync(string? kind, CancellationToken ct)
+    {
+        var k = QuickKind(kind);
+        if (k is "expense" or "income")
+        {
+            await EnsureCategoriesAsync(ct);
+            return await _db.FinanceCategories.AsNoTracking().Where(c => c.Kind == k && !c.IsArchived).OrderBy(c => c.Name).Select(c => c.Name).ToListAsync(ct);
+        }
+        var accounts = await ActiveAccountsAsync(ct);
+        if (k == "transfer")
+            return accounts.SelectMany(a => accounts.Where(b => b.Id != a.Id).Select(b => a.Name + Arrow + b.Name)).ToList();
+        var holdings = await _db.FinanceHoldings.AsNoTracking().OrderBy(h => h.Name).ToListAsync(ct);
+        return accounts.SelectMany(a => holdings.Select(h => a.Name + Arrow + h.Name)).ToList();
+    }
+
+    public async Task<List<string>> QuickAccountsAsync(CancellationToken ct) => (await ActiveAccountsAsync(ct)).Select(a => a.Name).ToList();
+
+    private static T? ByName<T>(IEnumerable<T> items, Func<T, string> name, string? wanted) where T : class
+    {
+        if (string.IsNullOrWhiteSpace(wanted)) return null;
+        var w = Fold(wanted).Trim();
+        var list = items.ToList();
+        return list.FirstOrDefault(x => Fold(name(x)) == w) ?? list.FirstOrDefault(x => Fold(name(x)).Contains(w) || w.Contains(Fold(name(x))));
     }
 
     /// <summary>
-    /// Apunta un gasto desde el atajo. La categoría se busca por nombre (sin tildes ni mayúsculas); si no llega, se usa la
-    /// última que tuvo un gasto con el mismo comercio o concepto. La cuenta, por nombre o la del último gasto.
+    /// Apunta un movimiento desde el atajo (gasto, ingreso, transferencia o aportación a inversión).
+    /// <c>Target</c> es lo elegido en la lista de opciones: la categoría, o «Origen → Destino».
+    /// En gastos e ingresos sin categoría se usa la del último movimiento con el mismo concepto/comercio (y, en gastos, el nombre del comercio).
+    /// La cuenta, por nombre o la del último movimiento de ese tipo.
     /// </summary>
     public async Task<FinanceQuickExpenseResult> QuickExpenseAsync(FinanceQuickExpense q, CancellationToken ct)
     {
+        var kind = QuickKind(q.Kind);
         var cents = ParseAmountText(q.Amount) ?? throw new ArgumentException("Falta el importe (por ejemplo 12,50).");
         if (cents <= 0) throw new ArgumentException("El importe tiene que ser mayor que 0.");
-        var accounts = await _db.FinanceAccounts.AsNoTracking().Where(a => !a.IsArchived).OrderBy(a => a.SortOrder).ThenBy(a => a.Id).ToListAsync(ct);
+        var accounts = await ActiveAccountsAsync(ct);
         if (accounts.Count == 0) throw new ArgumentException("Crea primero una cuenta en Finanzas → Patrimonio.");
-
-        FinanceAccount account;
-        if (!string.IsNullOrWhiteSpace(q.Account))
-        {
-            var want = Fold(q.Account).Trim();
-            account = accounts.FirstOrDefault(a => Fold(a.Name) == want) ?? accounts.FirstOrDefault(a => Fold(a.Name).Contains(want))
-                ?? throw new ArgumentException($"No hay ninguna cuenta llamada «{q.Account.Trim()}».");
-        }
-        else
-        {
-            var lastId = await _db.FinanceTransactions.AsNoTracking().Where(t => t.Kind == "expense")
-                .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Select(t => (int?)t.AccountId).FirstOrDefaultAsync(ct);
-            account = accounts.FirstOrDefault(a => a.Id == lastId) ?? accounts[0];
-        }
-
-        await EnsureCategoriesAsync(ct);
-        var cats = await _db.FinanceCategories.AsNoTracking().Where(c => c.Kind == "expense").ToListAsync(ct);
         var note = Optional(q.Note, 300) ?? Optional(q.Merchant, 300);
-        FinanceCategory? category = null;
-        if (!string.IsNullOrWhiteSpace(q.Category))
+        var date = string.IsNullOrWhiteSpace(q.Date) ? DateTime.Today : ParseDate(q.Date, "date");
+        var euros = (cents / 100m).ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',') + " €";
+
+        // «Origen → Destino» de la lista, o los campos account / to por separado.
+        string? from = q.Account, to = q.To;
+        if (q.Target is { } target && target.Contains('→'))
         {
-            var want = Fold(q.Category).Trim();
-            category = cats.FirstOrDefault(c => Fold(c.Name) == want) ?? cats.FirstOrDefault(c => Fold(c.Name).Contains(want) || want.Contains(Fold(c.Name)));
+            var parts = target.Split('→', 2);
+            from ??= parts[0].Trim();
+            to ??= parts[1].Trim();
         }
+        FinanceAccount? named = ByName(accounts, a => a.Name, from);
+        if (!string.IsNullOrWhiteSpace(from) && named is null) throw new ArgumentException($"No hay ninguna cuenta llamada «{from.Trim()}».");
+
+        async Task<FinanceAccount> DefaultAccountAsync(string txKind)
+        {
+            var lastId = await _db.FinanceTransactions.AsNoTracking().Where(t => t.Kind == txKind && t.HoldingUnits == null)
+                .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Select(t => (int?)t.AccountId).FirstOrDefaultAsync(ct);
+            return accounts.FirstOrDefault(a => a.Id == lastId) ?? accounts[0];
+        }
+
+        if (kind == "transfer")
+        {
+            var source = named ?? await DefaultAccountAsync("expense");
+            var dest = ByName(accounts, a => a.Name, to) ?? throw new ArgumentException(string.IsNullOrWhiteSpace(to)
+                ? "Elige la cuenta de destino (Origen → Destino)." : $"No hay ninguna cuenta llamada «{to.Trim()}».");
+            if (dest.Id == source.Id) throw new ArgumentException("El origen y el destino son la misma cuenta.");
+            var t = await CreateTransactionAsync(new FinanceTransactionInput(source.Id, D(date), cents, "transfer", null, dest.Id, note), ct);
+            return new FinanceQuickExpenseResult(t.Id, cents, null, source.Name, D(date), $"Transferencia: {euros} de {source.Name} a {dest.Name}");
+        }
+
+        if (kind == "investment")
+        {
+            var source = named ?? await DefaultAccountAsync("expense");
+            var holdings = await _db.FinanceHoldings.AsNoTracking().ToListAsync(ct);
+            var h = ByName(holdings, x => x.Name, to) ?? throw new ArgumentException(string.IsNullOrWhiteSpace(to)
+                ? "Elige la inversión (Cuenta → Inversión)." : $"No hay ninguna inversión llamada «{to.Trim()}».");
+            var t = await CreateTransactionAsync(new FinanceTransactionInput(source.Id, D(date), cents, "investment", null, null, note, null, h.Id), ct);
+            return new FinanceQuickExpenseResult(t.Id, cents, null, source.Name, D(date), $"Aportación: {euros} de {source.Name} a {h.Name}");
+        }
+
+        var account = named ?? await DefaultAccountAsync(kind);
+        await EnsureCategoriesAsync(ct);
+        var cats = await _db.FinanceCategories.AsNoTracking().Where(c => c.Kind == kind).ToListAsync(ct);
+        var category = ByName(cats, c => c.Name, q.Category ?? (q.Target is { } tg && !tg.Contains('→') ? tg : null));
         if (category is null && note is not null)
         {
-            // Aprende del historial: el mismo comercio suele ir a la misma categoría.
+            // Aprende del historial: el mismo comercio (o concepto) suele ir a la misma categoría.
             var key = Fold(note).Trim();
-            var recent = await _db.FinanceTransactions.AsNoTracking().Where(t => t.Kind == "expense" && t.CategoryId != null && t.Note != null)
+            var recent = await _db.FinanceTransactions.AsNoTracking().Where(t => t.Kind == kind && t.CategoryId != null && t.Note != null)
                 .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Take(500).Select(t => new { t.Note, t.CategoryId }).ToListAsync(ct);
             var hit = recent.FirstOrDefault(t => Fold(t.Note!).Trim() == key);
             category = hit is null ? null : cats.FirstOrDefault(c => c.Id == hit.CategoryId);
             // Primera vez en ese comercio: se intenta por su nombre (cadenas conocidas y palabras típicas).
-            category ??= GuessCategory(key, cats);
+            if (kind == "expense") category ??= GuessCategory(key, cats);
         }
-
-        var date = string.IsNullOrWhiteSpace(q.Date) ? DateTime.Today : ParseDate(q.Date, "date");
-        var dto = await CreateTransactionAsync(new FinanceTransactionInput(account.Id, D(date), cents, "expense", category?.Id, null, note), ct);
-        var euros = (cents / 100m).ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',');
-        var message = $"Apuntado: {euros} € en {category?.Name ?? "sin categoría"} · {account.Name}" + (note is null ? "" : $" ({note})");
+        var dto = await CreateTransactionAsync(new FinanceTransactionInput(account.Id, D(date), cents, kind, category?.Id, null, note), ct);
+        var label = kind == "income" ? "Ingreso" : "Apuntado";
+        var message = $"{label}: {euros} en {category?.Name ?? "sin categoría"} · {account.Name}" + (note is null ? "" : $" ({note})");
         return new FinanceQuickExpenseResult(dto.Id, cents, category?.Name, account.Name, D(date), message);
     }
 

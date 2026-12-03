@@ -41,17 +41,17 @@ export function ExpenseShortcutSection({ onCreated }: { onCreated: () => void })
   const fields: [string, string, string][] = created
     ? [
         ["url", "Dirección para apuntar (POST)", url],
-        ["cats", "Lista de categorías (GET)", url + "/categories"],
+        ["opts", "Opciones según el tipo (GET)", url + "/options?kind="],
         ["auth", "Cabecera Authorization", auth],
       ]
     : [];
 
   return (
     <>
-      <h3>Atajo de gastos (iPhone)</h3>
+      <h3>Atajo de movimientos (iPhone)</h3>
       <p className="connector-help">
-        Apunta un gasto desde Atajos sin abrir Compás: a mano (te pide importe y categoría) o solo, cada vez que pagas con Apple Pay. El token
-        solo sirve para apuntar gastos y leer los nombres de tus categorías.
+        Apunta gastos, ingresos, transferencias o aportaciones a inversiones desde Atajos sin abrir Compás, o cada pago con Apple Pay de
+        forma automática. El token solo sirve para apuntar movimientos y leer los nombres de tus categorías, cuentas e inversiones.
       </p>
 
       {created && (
@@ -78,7 +78,7 @@ export function ExpenseShortcutSection({ onCreated }: { onCreated: () => void })
 
       <div className="connector-create">
         <button className="btn-secondary" disabled={busy} onClick={create}>
-          {busy ? "Creando…" : "Crear token del atajo de gastos"}
+          {busy ? "Creando…" : "Crear token del atajo de movimientos"}
         </button>
       </div>
       {error && <p className="connector-error">{error}</p>}
@@ -86,26 +86,31 @@ export function ExpenseShortcutSection({ onCreated }: { onCreated: () => void })
       <details className="shortcut-howto">
         <summary>Cómo montar el atajo</summary>
         <p className="connector-help">
-          <b>A · Atajo manual</b> (desde la pantalla de inicio, el widget o «Oye Siri, gasto»). En la app Atajos, nuevo atajo con:
+          <b>A · Atajo manual</b> (pantalla de inicio, widget, botón de acción o «Oye Siri, movimiento»). En la app Atajos, nuevo atajo con:
         </p>
         <ol className="connector-help">
           <li>
-            <b>Solicitar entrada</b> → tipo <i>Número</i>, pregunta «¿Cuánto?».
+            <b>Lista</b> con <i>Gasto</i>, <i>Ingreso</i>, <i>Transferencia</i> e <i>Inversión</i>, y <b>Elegir de la lista</b> («¿Qué
+            apuntas?»).
           </li>
           <li>
-            <b>Obtener contenido de URL</b> → la <i>lista de categorías</i>; método GET; cabecera <code>Authorization</code> con el valor
-            copiado.
+            <b>Solicitar entrada</b> → tipo <i>Número</i> con decimales, «¿Cuánto?».
           </li>
           <li>
-            <b>Dividir texto</b> (el resultado) por <i>saltos de línea</i> y <b>Elegir de la lista</b>.
+            <b>Obtener contenido de URL</b> → las <i>opciones según el tipo</i> con el <i>Elemento elegido</i> pegado al final de la
+            dirección; GET; cabecera <code>Authorization</code>. Devuelve las categorías, o «Origen → Destino» en transferencias e inversiones.
           </li>
           <li>
-            <b>Obtener contenido de URL</b> → la <i>dirección para apuntar</i>; método POST; la misma cabecera; cuerpo <i>JSON</i> con{" "}
-            <code>amount</code> = Entrada proporcionada y <code>category</code> = Elemento elegido (opcional: <code>note</code>,{" "}
-            <code>account</code>).
+            <b>Dividir texto</b> por <i>saltos de línea</i> y <b>Elegir de la lista</b> («¿Categoría o destino?»).
           </li>
           <li>
-            <b>Mostrar notificación</b> con el contenido de la URL: verás «Apuntado: 12,50 € en Supermercado · Banco».
+            <b>Obtener contenido de URL</b> → la <i>dirección para apuntar</i>; POST; la misma cabecera; cuerpo <i>JSON</i> con{" "}
+            <code>kind</code> = el tipo elegido, <code>amount</code> = el número y <code>target</code> = la opción elegida (opcional:{" "}
+            <code>note</code>).
+          </li>
+          <li>
+            <b>Mostrar notificación</b> con el contenido de la URL: «Apuntado: 12,50 € en Supermercado · Banco», «Transferencia: 100,00 € de
+            Banco a Hucha»…
           </li>
         </ol>
         <p className="connector-help">
@@ -116,7 +121,7 @@ export function ExpenseShortcutSection({ onCreated }: { onCreated: () => void })
           Transporte, Netflix → Suscripciones…); si no se reconoce, queda sin categoría y la eliges una vez en Movimientos.
         </p>
         <p className="connector-help">
-          La cuenta es la del último gasto salvo que envíes <code>account</code> con su nombre. Si el token se filtra, revócalo abajo.
+          En gastos e ingresos la cuenta es la del último movimiento de ese tipo salvo que envíes <code>account</code> con su nombre. Si el token se filtra, revócalo abajo.
         </p>
       </details>
     </>

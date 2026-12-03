@@ -98,3 +98,10 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 - Probado con curl en local (alta, categorías, aprendizaje por comercio, errores 400/401). Sin cambios de esquema.
 - Primera vez en un comercio: categoría por palabras de su nombre (cadenas españolas habituales → categorías de partida),
   por palabras completas para no confundir «dia» con «India». Probado con curl.
+
+## Atajo de movimientos (los cuatro tipos)
+
+- `POST /api/quick/expense` acepta `kind` (gasto por defecto, ingreso, transferencia, inversión) y `target` (lo elegido:
+  categoría, o «Origen → Destino»). `GET /api/quick/expense/options?kind=` devuelve las opciones de cada tipo, para un
+  atajo lineal: tipo → importe → opción → enviar. El de Apple Pay sigue igual (sin `kind` = gasto).
+- Probado con curl: los cuatro tipos, saldos y participaciones correctos, errores de tipo y de mismo origen/destino.

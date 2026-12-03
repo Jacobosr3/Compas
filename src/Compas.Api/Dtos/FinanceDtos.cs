@@ -26,8 +26,14 @@ public record FinanceTransactionInput(
     List<FinanceShareInput>? Shares = null, int? HoldingId = null);
 
 /// <summary>Fila de un CSV ya interpretada en el cliente: importe con signo (negativo = gasto).</summary>
-/// <summary>Gasto enviado por el atajo del móvil. Importe en texto ("12,50", "12.5 €") para aceptar lo que dé Atajos.</summary>
-public record FinanceQuickExpense(string? Amount, string? Category, string? Account, string? Note, string? Merchant, string? Date);
+/// <summary>
+/// Movimiento enviado por el atajo del móvil. Importe en texto ("12,50", "12.5 €") para aceptar lo que dé Atajos.
+/// Kind: gasto (por defecto), ingreso, transferencia o inversión. Target: lo elegido en la lista de opciones
+/// (categoría, o «Origen → Destino»); Account / To son la alternativa por campos sueltos.
+/// </summary>
+public record FinanceQuickExpense(
+    string? Amount, string? Category, string? Account, string? Note, string? Merchant, string? Date,
+    string? Kind = null, string? Target = null, string? To = null);
 
 /// <summary>Resultado del atajo: el movimiento creado y un mensaje listo para mostrar en una notificación.</summary>
 public record FinanceQuickExpenseResult(int Id, long AmountCents, string? Category, string Account, string Date, string Message);

@@ -43,36 +43,55 @@ public class QuickExpenseController : ControllerBase
         return true;
     }
 
+    private const string Unauthorized401 = "Token del atajo no válido. Créalo en Perfil → Atajo de gastos.";
+
     private static ContentResult Text(string text, int status = 200) =>
         new() { Content = text, ContentType = "text/plain; charset=utf-8", StatusCode = status };
 
     /// <summary>Categorías de gasto, una por línea (para «Elegir de la lista» en el atajo).</summary>
     [HttpGet("expense/categories")]
-    public async Task<IActionResult> Categories(CancellationToken ct)
+    public Task<IActionResult> Categories(CancellationToken ct) => Options("gasto", ct);
+
+    /// <summary>
+    /// Opciones del segundo paso según el tipo (gasto, ingreso, transferencia, inversión), una por línea:
+    /// categorías, o «Origen → Destino» para transferencias y aportaciones.
+    /// </summary>
+    [HttpGet("expense/options")]
+    public async Task<IActionResult> Options([FromQuery] string? kind, CancellationToken ct)
     {
-        if (!await AuthorizeAsync(ct)) return Text("Token del atajo no válido. Créalo en Perfil → Atajo de gastos.", 401);
-        var (cats, _) = await _finance.QuickOptionsAsync(ct);
-        return Text(string.Join("\n", cats));
+        if (!await AuthorizeAsync(ct)) return Text(Unauthorized401, 401);
+        try
+        {
+            var list = await _finance.QuickOptionsAsync(kind, ct);
+            if (list.Count == 0)
+            {
+                var k = FinanceService.QuickKind(kind);
+                return Text(k == "investment" ? "Añade primero una inversión en Finanzas → Patrimonio." : k == "transfer"
+                    ? "Necesitas al menos dos cuentas para transferir." : "No hay categorías.", 400);
+            }
+            return Text(string.Join("\n", list));
+        }
+        catch (ArgumentException ex) { return Text(ex.Message, 400); }
     }
 
     /// <summary>Cuentas activas, una por línea.</summary>
     [HttpGet("expense/accounts")]
     public async Task<IActionResult> Accounts(CancellationToken ct)
     {
-        if (!await AuthorizeAsync(ct)) return Text("Token del atajo no válido. Créalo en Perfil → Atajo de gastos.", 401);
-        var (_, accs) = await _finance.QuickOptionsAsync(ct);
-        return Text(string.Join("\n", accs));
+        if (!await AuthorizeAsync(ct)) return Text(Unauthorized401, 401);
+        return Text(string.Join("\n", await _finance.QuickAccountsAsync(ct)));
     }
 
     /// <summary>
-    /// Apunta un gasto. Campos (JSON, formulario o query): amount (obligatorio), category, account, note, merchant, date (yyyy-MM-dd).
+    /// Apunta un movimiento. Campos (JSON, formulario o query): amount (obligatorio), kind (gasto por defecto), target (lo
+    /// elegido en las opciones), category, account, to, note, merchant, date (yyyy-MM-dd).
     /// Devuelve un mensaje como «Apuntado: 12,50 € en Supermercado · Banco».
     /// </summary>
     [HttpPost("expense")]
     [RequestSizeLimit(16 * 1024)]
     public async Task<IActionResult> Create(CancellationToken ct)
     {
-        if (!await AuthorizeAsync(ct)) return Text("Token del atajo no válido. Créalo en Perfil → Atajo de gastos.", 401);
+        if (!await AuthorizeAsync(ct)) return Text(Unauthorized401, 401);
         var fields = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (k, v) in Request.Query) fields[k] = v.ToString();
         try
@@ -106,7 +125,10 @@ public class QuickExpenseController : ControllerBase
             fields.GetValueOrDefault("account") ?? fields.GetValueOrDefault("cuenta"),
             fields.GetValueOrDefault("note") ?? fields.GetValueOrDefault("concepto"),
             fields.GetValueOrDefault("merchant") ?? fields.GetValueOrDefault("comercio"),
-            fields.GetValueOrDefault("date") ?? fields.GetValueOrDefault("fecha"));
+            fields.GetValueOrDefault("date") ?? fields.GetValueOrDefault("fecha"),
+            fields.GetValueOrDefault("kind") ?? fields.GetValueOrDefault("tipo"),
+            fields.GetValueOrDefault("target") ?? fields.GetValueOrDefault("opcion"),
+            fields.GetValueOrDefault("to") ?? fields.GetValueOrDefault("destino"));
         try
         {
             var result = await _finance.QuickExpenseAsync(input, ct);
