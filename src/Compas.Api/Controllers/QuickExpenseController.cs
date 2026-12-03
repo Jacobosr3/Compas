@@ -43,7 +43,7 @@ public class QuickExpenseController : ControllerBase
         return true;
     }
 
-    private const string Unauthorized401 = "Token del atajo no válido. Créalo en Perfil → Atajo de gastos.";
+    private const string Unauthorized401 = "Token del atajo no válido. Créalo en Perfil → Atajo de movimientos.";
 
     private static ContentResult Text(string text, int status = 200) =>
         new() { Content = text, ContentType = "text/plain; charset=utf-8", StatusCode = status };
