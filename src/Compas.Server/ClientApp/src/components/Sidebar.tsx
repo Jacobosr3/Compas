@@ -25,15 +25,6 @@ const items = [
     ),
   },
   {
-    to: "/bandeja",
-    label: "Bandeja",
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <path d="M20 7l-8-4-8 4 8 4 8-4zM4 7v10l8 4 8-4V7" />
-      </svg>
-    ),
-  },
-  {
     to: "/perfil",
     label: "Perfil",
     icon: (

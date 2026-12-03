@@ -1,11 +1,13 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, type CSSProperties } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Topbar } from "../components/Topbar";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { useApiData } from "../hooks/useApiData";
-import { projectsApi } from "../api";
-import type { ProjectDto, ProjectStatus } from "../api/types";
+import { projectsApi, workItemsApi } from "../api";
+import { ProjectBoard } from "../components/ProjectBoard";
+import { TaskModal, TaskRow } from "../components/TaskParts";
+import type { ProjectDto, ProjectStatus, WorkItemDto, WorkItemStatus } from "../api/types";
 import { projectStatusLabel } from "../utils/format";
 
 // Completado y Archivado los decide el servidor según las tareas del proyecto.
@@ -25,88 +27,273 @@ const emptyForm: FormState = {
   status: "Active",
 };
 
+type Scope = "all" | "none" | number;
+type View = "list" | "status" | "week";
+
+const VIEWS: { value: View; label: string }[] = [
+  { value: "list", label: "Lista" },
+  { value: "status", label: "Estados" },
+  { value: "week", label: "Semana" },
+];
+
+/** Los contadores del foco hacen de filtro: se pulsa uno para ver solo esas tareas y otra vez para quitarlo. */
+const COUNT_FILTERS: { value: WorkItemStatus; label: string }[] = [
+  { value: "Pending", label: "pendientes" },
+  { value: "Scheduled", label: "programadas" },
+  { value: "Completed", label: "hechas" },
+];
+
+function parseScope(value: string | null): Scope {
+  if (value === "sin") return "none";
+  const id = Number(value);
+  return value && Number.isInteger(id) && id > 0 ? id : "all";
+}
+
+const scopeParam = (scope: Scope) => (scope === "all" ? "todas" : scope === "none" ? "sin" : String(scope));
+
+/** Anillo de progreso: el centro muestra lo que queda abierto y el arco lo completado. */
+function OrbitRing({
+  label,
+  color,
+  percent,
+  open,
+  selected,
+  variant,
+  onClick,
+}: {
+  label: string;
+  color: string;
+  percent: number;
+  open: number | string;
+  selected: boolean;
+  variant?: "all" | "none" | "new";
+  onClick: () => void;
+}) {
+  const r = 30;
+  const c = 2 * Math.PI * r;
+  return (
+    <button
+      className={"orbit" + (selected ? " selected" : "") + (variant ? " " + variant : "")}
+      style={{ "--c": color } as CSSProperties}
+      onClick={onClick}
+      aria-pressed={selected}
+    >
+      <span className="orbit-ring">
+        <svg viewBox="0 0 72 72" aria-hidden="true">
+          {variant === "all" && (
+            <defs>
+              <linearGradient id="orbit-all" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stopColor="#22d3ee" />
+                <stop offset="0.5" stopColor="#6366f1" />
+                <stop offset="1" stopColor="#a855f7" />
+              </linearGradient>
+            </defs>
+          )}
+          <circle className="track" cx="36" cy="36" r={r} />
+          {variant !== "new" && variant !== "none" && (
+            <circle
+              className="arc"
+              cx="36"
+              cy="36"
+              r={r}
+              stroke={variant === "all" ? "url(#orbit-all)" : color}
+              strokeDasharray={`${(Math.max(0, Math.min(100, percent)) / 100) * c} ${c}`}
+            />
+          )}
+        </svg>
+        <b>{open}</b>
+      </span>
+      <span className="orbit-label">{label}</span>
+    </button>
+  );
+}
+
 export function ProjectsPage() {
-  const { data, status, error, reload } = useApiData(() => projectsApi.list(), []);
+  const projects = useApiData(() => projectsApi.list(), []);
+  const tasks = useApiData(() => workItemsApi.list(), []);
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const scope = parseScope(params.get("ver"));
+  const [view, setView] = useState<View>("list");
+  const [filter, setFilter] = useState<WorkItemStatus | "all">("all");
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [modalProject, setModalProject] = useState<ProjectDto | "new" | null>(null);
   const [projectToDelete, setProjectToDelete] = useState<ProjectDto | null>(null);
+  const [modalTask, setModalTask] = useState<WorkItemDto | "new" | null>(null);
+
+  const reload = () => {
+    projects.reload();
+    tasks.reload();
+  };
+  const status = projects.status === "error" || tasks.status === "error" ? "error" : projects.status === "loading" || tasks.status === "loading" ? "loading" : "ok";
+  const allTasks = tasks.data ?? [];
+  const projectList = projects.data ?? [];
+  const isOpen = (t: WorkItemDto) => t.status !== "Completed";
+  const orphan = allTasks.filter((t) => t.projectId == null);
+  const selectedProject = typeof scope === "number" ? projectList.find((p) => p.id === scope) ?? null : null;
+
+  const scoped = allTasks.filter((t) => (scope === "all" ? true : scope === "none" ? t.projectId == null : t.projectId === scope));
+  const visible = filter !== "all" ? scoped.filter((t) => t.status === filter) : scoped;
+  const count = (st: WorkItemStatus) => scoped.filter((t) => t.status === st).length;
+  const done = allTasks.filter((t) => !isOpen(t)).length;
+
+  function select(next: Scope) {
+    setParams(next === "all" ? {} : { ver: scopeParam(next) }, { replace: true });
+  }
+
+  function toggleExpanded(id: number) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  const focusColor = selectedProject?.colorHex ?? (scope === "none" ? "#94a3b8" : "#6366f1");
 
   return (
     <main className="main">
-      <Topbar title="Proyectos" subtitle="Todos tus proyectos y su progreso real" status={status} onRefresh={reload} />
-      {status === "error" && <ConnectionBanner message={error || ""} />}
+      <Topbar title="Proyectos" subtitle="Tus proyectos y todas sus tareas en un solo sitio" status={status} onRefresh={reload} />
+      {status === "error" && <ConnectionBanner message={projects.error || tasks.error || ""} />}
 
-      <div className="section-head">
-        <h2>Todos los proyectos</h2>
-        <div className="actions-inline">
-          <button className="btn-primary" onClick={() => setModalProject("new")}>
-            + Nuevo proyecto
-          </button>
+      <div className="orbit-strip" role="toolbar" aria-label="Elige qué tareas ver">
+        <OrbitRing
+          label="Todas"
+          color="#6366f1"
+          variant="all"
+          percent={allTasks.length ? (done / allTasks.length) * 100 : 0}
+          open={allTasks.filter(isOpen).length}
+          selected={scope === "all"}
+          onClick={() => select("all")}
+        />
+        {projectList.map((p) => (
+          <OrbitRing
+            key={p.id}
+            label={p.name}
+            color={p.colorHex}
+            percent={p.progressPercent}
+            open={allTasks.filter((t) => t.projectId === p.id && isOpen(t)).length}
+            selected={scope === p.id}
+            onClick={() => (scope === p.id ? navigate(`/proyectos/${p.id}`) : select(p.id))}
+          />
+        ))}
+        {orphan.length > 0 && (
+          <OrbitRing
+            label="Sin proyecto"
+            color="#94a3b8"
+            variant="none"
+            percent={0}
+            open={orphan.filter(isOpen).length}
+            selected={scope === "none"}
+            onClick={() => select("none")}
+          />
+        )}
+        <OrbitRing label="Nuevo" color="#64748b" variant="new" percent={0} open="+" selected={false} onClick={() => setModalProject("new")} />
+      </div>
+
+      <section className="orbit-focus" style={{ "--c": focusColor } as CSSProperties}>
+        <div className="orbit-focus-head">
+          <div>
+            <h2>{selectedProject ? selectedProject.name : scope === "none" ? "Sin proyecto" : "Todas las tareas"}</h2>
+            <p>
+              {selectedProject
+                ? `${projectStatusLabel[selectedProject.status] ?? selectedProject.status} · ${selectedProject.completedWorkItems}/${selectedProject.totalWorkItems} completadas`
+                : scope === "none"
+                  ? "Tareas sueltas, sin proyecto asignado"
+                  : "Tu bandeja: todo lo pendiente, programado o hecho"}
+            </p>
+          </div>
+          {selectedProject && (
+            <div className="actions-inline">
+              <button className="btn-secondary" onClick={() => navigate(`/proyectos/${selectedProject.id}`)}>
+                Abrir
+              </button>
+              <button className="btn-ghost" onClick={() => setModalProject(selectedProject)}>
+                Editar
+              </button>
+              <button className="btn-ghost danger-text" onClick={() => setProjectToDelete(selectedProject)}>
+                Eliminar
+              </button>
+            </div>
+          )}
         </div>
+        <div className="orbit-counts" role="group" aria-label="Filtrar por estado">
+          {COUNT_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              className={"orbit-count" + (filter === f.value ? " active" : "")}
+              aria-pressed={filter === f.value}
+              onClick={() => {
+                setFilter(filter === f.value ? "all" : f.value);
+                setView("list");
+              }}
+            >
+              <b>{count(f.value)}</b> {f.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <div className="orbit-toolbar">
+        <div className="segmented" role="tablist" aria-label="Vista de tareas">
+          {VIEWS.map((v) => (
+            <button
+              key={v.value}
+              role="tab"
+              aria-selected={v.value === view}
+              className={v.value === view ? "btn-secondary" : "btn-ghost"}
+              onClick={() => setView(v.value)}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+        <button className="btn-primary" onClick={() => setModalTask("new")}>
+          + Tarea
+        </button>
       </div>
 
       {status === "loading" && (
         <div className="empty-state">
-          <p>Cargando proyectos…</p>
+          <p>Cargando…</p>
         </div>
       )}
 
-      {status === "ok" && (!data || data.length === 0) && (
+      {status === "ok" && visible.length === 0 && (
         <div className="empty-state">
-          <p>Todavía no tienes proyectos. Crea el primero.</p>
+          <p>{scoped.length === 0 ? "Aquí todavía no hay tareas." : "No hay tareas en este filtro."}</p>
         </div>
       )}
 
-      <div className="record-list">
-        {data?.map((p) => (
-          <div
-            className="record-row clickable"
-            key={p.id}
-            role="link"
-            tabIndex={0}
-            onClick={() => navigate(`/proyectos/${p.id}`)}
-            onKeyDown={(e) => {
-              if (e.target === e.currentTarget && e.key === "Enter") navigate(`/proyectos/${p.id}`);
-            }}
-          >
-            <div className="record-main">
-              <div className="record-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 4, background: p.colorHex, display: "inline-block" }} />
-                {p.name}
-              </div>
-              <div className="record-meta">
-                <span className="tag">{projectStatusLabel[p.status] ?? p.status}</span>
-                <span>
-                  {p.completedWorkItems}/{p.totalWorkItems} tareas completadas
-                </span>
-              </div>
-              <div className="bar" style={{ marginTop: 8, maxWidth: 220 }}>
-                <i style={{ width: `${Math.round(p.progressPercent)}%` }} />
-              </div>
-            </div>
-            <div className="record-actions">
-              <button
-                className="btn-secondary"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setModalProject(p);
-                }}
-              >
-                Editar
-              </button>
-              <button
-                className="btn-danger"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setProjectToDelete(p);
-                }}
-              >
-                Eliminar
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+      {view !== "list" && visible.length > 0 && (
+        <ProjectBoard tasks={visible} mode={view} showProject={scope === "all"} onEdit={(t) => setModalTask(t)} onChanged={reload} />
+      )}
+
+      {view === "list" && (
+        <div className="record-list">
+          {visible.map((t) => (
+            <TaskRow
+              key={t.id}
+              task={t}
+              expanded={expanded.has(t.id)}
+              onToggleExpanded={() => toggleExpanded(t.id)}
+              onEdit={() => setModalTask(t)}
+              onChanged={reload}
+            />
+          ))}
+        </div>
+      )}
+
+      {modalTask && (
+        <TaskModal
+          task={modalTask}
+          projects={projectList}
+          defaultProjectId={typeof scope === "number" ? scope : undefined}
+          onClose={() => setModalTask(null)}
+          onSaved={reload}
+        />
+      )}
 
       {projectToDelete && (
         <ConfirmModal
@@ -114,6 +301,7 @@ export function ProjectsPage() {
           message={`¿Seguro que quieres eliminar "${projectToDelete.name}"? Sus tareas no se borran, pero quedarán sin proyecto.`}
           onConfirm={async () => {
             await projectsApi.remove(projectToDelete.id);
+            select("all");
             reload();
           }}
           onCancel={() => setProjectToDelete(null)}
