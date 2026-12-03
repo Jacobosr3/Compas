@@ -215,6 +215,37 @@ async function step(name, fn) {
     await page.locator(".fin-tx", { hasText: "Ana · Plataforma de series" }).waitFor({ state: "detached" });
   });
 
+  await step("F11 gasto puntual compartido desde «+»: reparto, cobro y edición", async () => {
+    await page.locator(".fin-add").click();
+    await page.getByLabel("Importe").fill("90");
+    await page.getByLabel("Concepto").fill("Cena de cumpleaños");
+    await page.getByText("Gasto compartido").click();
+    await page.getByLabel("Nombre de la persona 1").fill("Marta");
+    await page.getByRole("button", { name: "+ Persona" }).click();
+    await page.getByLabel("Nombre de la persona 2").fill("Pablo");
+    await page.getByRole("button", { name: "Repartir a partes iguales" }).click();
+    await page.getByText("Tu parte: 30,00").waitFor();
+    await shot("e2e-08-gasto-compartido");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    // El gasto entero sale de la cuenta y en su ficha se marca quién ha pagado.
+    const cena = page.locator(".fin-tx", { hasText: "Cena de cumpleaños" }).filter({ hasText: "90,00" });
+    await cena.click();
+    await page.locator(".fin-modal .fin-owed-row", { hasText: "Marta" }).locator("input").check();
+    await page.locator(".fin-modal .fin-owed-row.paid", { hasText: "Marta" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".fin-tx", { hasText: "Marta · Cena de cumpleaños" }).filter({ hasText: "+30,00" }).waitFor();
+    // Cambiar el reparto mantiene lo cobrado y ajusta su ingreso; quitar a alguien lo quita de la lista.
+    await cena.click();
+    await page.getByLabel("Lo que le toca a Marta").fill("40");
+    await page.getByRole("button", { name: "Quitar a Pablo" }).click();
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await page.locator(".fin-tx", { hasText: "Marta · Cena de cumpleaños" }).filter({ hasText: "+40,00" }).waitFor();
+    await page.getByRole("button", { name: "Recurrentes", exact: true }).click();
+    await page.getByRole("button", { name: "Ver cobrados" }).click();
+    await page.locator(".fin-owed-row.paid", { hasText: "Marta" }).waitFor();
+    assert.equal(await page.locator(".fin-owed-row", { hasText: "Pablo" }).count(), 0);
+  });
+
   await step("sin errores de JavaScript", async () => assert.deepEqual(errors, []));
 
   await browser.close();

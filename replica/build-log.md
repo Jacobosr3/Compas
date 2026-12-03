@@ -49,3 +49,11 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 - Tablas `FinanceRecurringShares` y `FinanceTransactionShares` (migración EF `AddFinanceShares`,
   `scripts/add_finance_shares_postgres.sql`). Cambiar el reparto afecta solo a los cargos futuros.
 - E2E 16/16 (SQLite y Postgres 16 local).
+
+## Gasto compartido desde «+»
+
+- El modal de movimiento (gasto) tiene «Gasto compartido» con el mismo editor de personas que los recurrentes.
+  Sin tablas nuevas: reutiliza `FinanceTransactionShares`; `FinanceTransactionInput.Shares` (null = sin cambios).
+- Al editar, el reparto se empareja por nombre: lo ya cobrado se conserva y su ingreso se ajusta al nuevo importe;
+  quitar a alguien que ya pagó borra su ingreso. Pasar el movimiento a ingreso o transferencia quita el reparto.
+- E2E 17/17 (SQLite).

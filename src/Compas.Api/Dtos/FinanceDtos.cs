@@ -17,9 +17,11 @@ public record FinanceTransactionDto(
     int? CategoryId, string? CategoryName, string? CategoryColor, string? CategoryEmoji,
     int? TransferAccountId, string? TransferAccountName, string? Note, int? RecurringId);
 
-/// <summary>Kind: expense, income o transfer (con TransferAccountId). AmountCents siempre positivo.</summary>
+/// <summary>Kind: expense, income o transfer (con TransferAccountId). AmountCents siempre positivo.
+/// Shares: solo gastos; null deja el reparto como está, lista vacía lo quita.</summary>
 public record FinanceTransactionInput(
-    int AccountId, string Date, long AmountCents, string Kind, int? CategoryId, int? TransferAccountId, string? Note);
+    int AccountId, string Date, long AmountCents, string Kind, int? CategoryId, int? TransferAccountId, string? Note,
+    List<FinanceShareInput>? Shares = null);
 
 /// <summary>Fila de un CSV ya interpretada en el cliente: importe con signo (negativo = gasto).</summary>
 public record FinanceImportRow(string Date, long AmountCents, string? Note, int? CategoryId);

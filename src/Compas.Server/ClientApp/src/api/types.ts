@@ -497,6 +497,8 @@ export interface FinanceTransactionInput {
   categoryId: number | null;
   transferAccountId: number | null;
   note: string | null;
+  /** Solo gastos. Sin enviar: el reparto no cambia; vacío: se quita. */
+  shares?: { name: string; amountCents: number }[];
 }
 export interface FinanceTransactionFilter {
   from?: string;

@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { financeApi } from "../../api";
 import type { FinanceAccountDto, FinanceCategoryDto, FinanceTransactionDto, FinanceTxKind } from "../../api/types";
 import { toDateInputValue } from "../../utils/format";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { FinModal, FormActions, MoneyField } from "./parts";
-import { SharesChecklist } from "./Shares";
+import { SharesChecklist, SharesEditor } from "./Shares";
 import { useApiData } from "../../hooks/useApiData";
-import { useSaver } from "./helpers";
+import { newShareDraft, sharesFromDrafts, useSaver, type ShareDraft } from "./helpers";
 
 const KINDS: { value: FinanceTxKind; label: string }[] = [
   { value: "expense", label: "Gasto" },
@@ -44,6 +44,14 @@ export function TransactionModal({
   const { saving, error, setError, run } = useSaver();
   // Si es un gasto compartido ya registrado: quién te debe su parte.
   const shares = useApiData(() => (tx && tx.kind === "expense" ? financeApi.shares({ transactionId: tx.id }) : Promise.resolve([])), [tx?.id]);
+  // Reparto editable. En un movimiento ya guardado se rellena al cargar sus personas (null = aún no cargado).
+  const [shared, setShared] = useState<boolean | null>(tx && tx.kind === "expense" ? null : false);
+  const [drafts, setDrafts] = useState<ShareDraft[]>([newShareDraft()]);
+  useEffect(() => {
+    if (shared !== null || !shares.data) return;
+    setShared(shares.data.length > 0);
+    if (shares.data.length > 0) setDrafts(shares.data.map((x) => newShareDraft(x.name, x.amountCents)));
+  }, [shares.data, shared]);
 
   const cats = categories.filter((c) => c.kind === kind && (!c.isArchived || c.id === tx?.categoryId));
 
@@ -57,7 +65,21 @@ export function TransactionModal({
     if (!amount || amount <= 0) return setError("Escribe un importe mayor que 0.");
     if (!accountId) return setError("Primero crea una cuenta en Patrimonio.");
     if (kind === "transfer" && (!transferTo || transferTo === accountId)) return setError("Elige otra cuenta de destino.");
+    let shareList: { name: string; amountCents: number }[] | undefined;
+    if (shared !== null) {
+      shareList = [];
+      if (kind === "expense" && shared) {
+        try {
+          shareList = sharesFromDrafts(drafts);
+        } catch (err) {
+          return setError((err as Error).message);
+        }
+        if (shareList.length === 0) return setError("Añade al menos una persona o desmarca «Gasto compartido».");
+        if (shareList.reduce((s, x) => s + x.amountCents, 0) > amount) return setError("Entre todos pagan más que el gasto completo.");
+      }
+    }
     const input = {
+      shares: shareList,
       accountId,
       date,
       amountCents: amount,
@@ -157,9 +179,19 @@ export function TransactionModal({
           <input id="tx-note" value={note} maxLength={300} placeholder="Opcional" onChange={(e) => setNote(e.target.value)} />
         </div>
 
-        {shares.data && shares.data.length > 0 && (
+        {kind === "expense" && shared !== null && (
           <div className="field">
-            <label>Compartido: te deben</label>
+            <label className="fin-check fin-check-strong">
+              <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> Gasto compartido
+            </label>
+            {shared && <SharesEditor totalCents={amount} shares={drafts} onChange={setDrafts} />}
+            {shared && !tx && <p className="fin-hint">Al guardarlo, en Recurrentes → «Por cobrar» podrás marcar quién te ha pagado.</p>}
+          </div>
+        )}
+
+        {kind === "expense" && shared && shares.data && shares.data.length > 0 && (
+          <div className="field">
+            <label>Te deben (marca quién ya te ha pagado)</label>
             <SharesChecklist
               items={shares.data}
               grouped={false}

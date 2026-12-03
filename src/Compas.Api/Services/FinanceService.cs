@@ -347,6 +347,8 @@ public class FinanceService
     public async Task<FinanceTransactionDto> CreateTransactionAsync(FinanceTransactionInput input, CancellationToken ct)
     {
         var t = await ValidateAsync(new FinanceTransaction(), input, ct);
+        var shares = ValidShares(input.Shares, t.Kind, t.AmountCents);
+        t.Shares = shares.Select(x => new FinanceTransactionShare { Name = x.Name, AmountCents = x.AmountCents }).ToList();
         _db.FinanceTransactions.Add(t);
         await _db.SaveChangesAsync(ct);
         return await LoadDtoAsync(t.Id, ct);
@@ -354,15 +356,42 @@ public class FinanceService
 
     public async Task<FinanceTransactionDto?> UpdateTransactionAsync(int id, FinanceTransactionInput input, CancellationToken ct)
     {
-        var t = await _db.FinanceTransactions.FirstOrDefaultAsync(x => x.Id == id, ct);
+        var t = await _db.FinanceTransactions.Include(x => x.Shares).ThenInclude(x => x.PaidTransaction)
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return null;
         var recurring = t.RecurringId;
         var oldDate = t.Date;
         await ValidateAsync(t, input, ct);
+        if (input.Shares is not null) SyncShares(t, ValidShares(input.Shares, t.Kind, t.AmountCents));
+        else if (t.Kind != "expense" && t.Shares.Count > 0) SyncShares(t, []);
         // Si se cambia la fecha de uno generado por un recurrente, deja de estar ligado (evita chocar con el índice único).
         if (recurring is not null && t.Date != oldDate) t.RecurringId = null;
         await _db.SaveChangesAsync(ct);
         return await LoadDtoAsync(t.Id, ct);
+    }
+
+    /// <summary>
+    /// Ajusta las personas de un gasto ya registrado, emparejando por nombre para no perder lo ya cobrado.
+    /// Si cambia la parte de alguien que ya pagó, su ingreso se ajusta; si se quita a alguien que ya pagó, su ingreso se borra.
+    /// </summary>
+    private void SyncShares(FinanceTransaction t, List<FinanceShareInput> wanted)
+    {
+        var byName = wanted.ToDictionary(x => x.Name.ToLowerInvariant());
+        foreach (var old in t.Shares.ToList())
+        {
+            if (byName.Remove(old.Name.ToLowerInvariant(), out var keep))
+            {
+                old.Name = keep.Name;
+                old.AmountCents = keep.AmountCents;
+                if (old.PaidTransaction is { } paid) paid.AmountCents = keep.AmountCents;
+                continue;
+            }
+            if (old.PaidTransaction is { } income) _db.FinanceTransactions.Remove(income);
+            _db.FinanceTransactionShares.Remove(old);
+            t.Shares.Remove(old);
+        }
+        foreach (var x in wanted.Where(w => byName.ContainsKey(w.Name.ToLowerInvariant())))
+            t.Shares.Add(new FinanceTransactionShare { Name = x.Name, AmountCents = x.AmountCents });
     }
 
     public async Task<bool> DeleteTransactionAsync(int id, CancellationToken ct)
