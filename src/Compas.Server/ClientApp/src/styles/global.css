@@ -3236,7 +3236,7 @@
 /* ---------- Proyectos en órbitas (proyectos + bandeja) ---------- */
 .orbit-strip {
   display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x proximity;
-  padding: 18px 16px 14px; margin: -8px -16px 4px; scrollbar-width: none;
+  padding: 18px 16px 14px; margin: -8px -16px 4px; scrollbar-width: none; scroll-padding-inline: 16px;
 }
 .orbit-strip::-webkit-scrollbar { display: none; }
 .orbit {
@@ -3280,3 +3280,23 @@
 .orbit-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .orbit-focus-head .actions-inline { gap: 4px; }
 .danger-text { color: #f87171; }
+
+/* Indicador de que hay más anillos a los lados */
+.orbit-strip-wrap { position: relative; }
+.orbit-strip-wrap .orbit-strip {
+  --fade-l: 0px; --fade-r: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+}
+.orbit-strip-wrap.more-right .orbit-strip { --fade-r: 56px; }
+.orbit-strip-wrap.more-left .orbit-strip { --fade-l: 32px; }
+.orbit-more {
+  position: absolute; top: 38px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 22px; line-height: 1; padding: 0 0 3px; color: var(--text); cursor: pointer;
+  background: rgba(20, 22, 30, 0.75); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(6px);
+}
+.orbit-more.right { right: -6px; animation: orbit-nudge 1.6s ease-in-out infinite; }
+@keyframes orbit-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .orbit-more.right { animation: none; } }
+.orbit-scrollbar { position: relative; width: 64px; height: 4px; margin: -4px auto 12px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.orbit-scrollbar i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: linear-gradient(90deg, #22d3ee, #a855f7); }

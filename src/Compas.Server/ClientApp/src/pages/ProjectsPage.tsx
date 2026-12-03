@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Topbar } from "../components/Topbar";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -108,6 +108,58 @@ function OrbitRing({
   );
 }
 
+/**
+ * Fila deslizable de anillos. Si no caben todos, difumina el borde por el que quedan más, muestra una flecha
+ a la derecha (que avanza la fila al tocarla) y una barrita con la posición.
+ */
+function OrbitStrip({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState({ left: false, right: false, visible: 1, progress: 0 });
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      setState({
+        left: el.scrollLeft > 8,
+        right: el.scrollLeft < max - 2,
+        visible: max > 2 ? el.clientWidth / el.scrollWidth : 1, // parte de la fila que se ve
+        progress: max > 2 ? Math.min(1, Math.max(0, el.scrollLeft / max)) : 0, // 0 = principio, 1 = final
+      });
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    Array.from(el.children).forEach((c) => ro.observe(c));
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+  }, [children]);
+
+  const scrollMore = () => ref.current?.scrollBy({ left: ref.current.clientWidth * 0.8, behavior: "smooth" });
+
+  return (
+    <div className={"orbit-strip-wrap" + (state.left ? " more-left" : "") + (state.right ? " more-right" : "")}>
+      <div className="orbit-strip" ref={ref} role="toolbar" aria-label="Elige qué tareas ver">
+        {children}
+      </div>
+      {state.right && (
+        <button className="orbit-more right" aria-label="Ver más proyectos" onClick={scrollMore}>
+          ›
+        </button>
+      )}
+      {state.visible < 1 && (
+        <div className="orbit-scrollbar" aria-hidden="true">
+          <i style={{ width: `${state.visible * 100}%`, left: `${state.progress * (1 - state.visible) * 100}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ProjectsPage() {
   const projects = useApiData(() => projectsApi.list(), []);
   const tasks = useApiData(() => workItemsApi.list(), []);
@@ -157,7 +209,7 @@ export function ProjectsPage() {
       <Topbar title="Proyectos" subtitle="Tus proyectos y todas sus tareas en un solo sitio" status={status} onRefresh={reload} />
       {status === "error" && <ConnectionBanner message={projects.error || tasks.error || ""} />}
 
-      <div className="orbit-strip" role="toolbar" aria-label="Elige qué tareas ver">
+      <OrbitStrip>
         <OrbitRing
           label="Todas"
           color="#6366f1"
@@ -190,7 +242,7 @@ export function ProjectsPage() {
           />
         )}
         <OrbitRing label="Nuevo" color="#64748b" variant="new" percent={0} open="+" selected={false} onClick={() => setModalProject("new")} />
-      </div>
+      </OrbitStrip>
 
       <section className="orbit-focus" style={{ "--c": focusColor } as CSSProperties}>
         <div className="orbit-focus-head">
