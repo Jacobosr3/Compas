@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { workItemsApi } from "../api";
 import { ConfirmModal } from "./ConfirmModal";
@@ -14,8 +14,11 @@ export function TaskRow({
   onToggleExpanded,
   onEdit,
   onChanged,
+  color,
 }: {
   task: WorkItemDto;
+  /** Color del proyecto para teñir la fila (solo en vistas que mezclan proyectos). */
+  color?: string;
   expanded: boolean;
   onToggleExpanded: () => void;
   onEdit: () => void;
@@ -44,7 +47,8 @@ export function TaskRow({
 
   return (
     <div
-      className="record-row clickable"
+      className={"record-row clickable" + (color ? " task-colored" : "")}
+      style={color ? ({ "--pc": color } as CSSProperties) : undefined}
       role="button"
       tabIndex={0}
       aria-expanded={expanded}
@@ -78,7 +82,7 @@ export function TaskRow({
             {t.estimatedHours}h {t.estimatedMinutes}m estimados
           </span>
 
-          {t.projectName && <span>{t.projectName}</span>}
+          {t.projectName && <span className={color ? "task-project" : undefined}>{t.projectName}</span>}
 
           {t.dueDate && <span>Vence: {fmtDate(t.dueDate)}</span>}
 

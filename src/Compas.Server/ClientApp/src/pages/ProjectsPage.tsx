@@ -202,6 +202,10 @@ export function ProjectsPage() {
     });
   }
 
+  // En «Todas» cada tarea lleva el color de su proyecto; dentro de un proyecto van sin color.
+  const projectColor = new Map(projectList.map((p) => [p.id, p.colorHex]));
+  const colorOf = (t: WorkItemDto) => (scope === "all" && t.projectId != null ? projectColor.get(t.projectId) : undefined);
+
   const focusColor = selectedProject?.colorHex ?? (scope === "none" ? "#94a3b8" : "#6366f1");
 
   return (
@@ -319,7 +323,7 @@ export function ProjectsPage() {
       )}
 
       {view !== "list" && visible.length > 0 && (
-        <ProjectBoard tasks={visible} mode={view} showProject={scope === "all"} onEdit={(t) => setModalTask(t)} onChanged={reload} />
+        <ProjectBoard tasks={visible} colorOf={colorOf} mode={view} showProject={scope === "all"} onEdit={(t) => setModalTask(t)} onChanged={reload} />
       )}
 
       {view === "list" && (
@@ -328,6 +332,7 @@ export function ProjectsPage() {
             <TaskRow
               key={t.id}
               task={t}
+              color={colorOf(t)}
               expanded={expanded.has(t.id)}
               onToggleExpanded={() => toggleExpanded(t.id)}
               onEdit={() => setModalTask(t)}

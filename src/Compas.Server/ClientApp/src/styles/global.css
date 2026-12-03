@@ -3300,3 +3300,14 @@
 @media (prefers-reduced-motion: reduce) { .orbit-more.right { animation: none; } }
 .orbit-scrollbar { position: relative; width: 64px; height: 4px; margin: -4px auto 12px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .orbit-scrollbar i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: linear-gradient(90deg, #22d3ee, #a855f7); }
+
+/* Tareas teñidas con el color de su proyecto (vista «Todas» de Proyectos) */
+.task-colored {
+  position: relative; overflow: hidden;
+  border-color: color-mix(in srgb, var(--pc) 35%, var(--line));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 14%, transparent), transparent 55%), var(--panel);
+}
+.task-colored::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--pc);
+}
+.task-project { color: var(--pc); font-weight: 600; }

@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from "react";
+import { useState, type DragEvent, type CSSProperties } from "react";
 import { workItemsApi } from "../api";
 import { SubtasksModal } from "./TaskParts";
 import type { Priority, WorkItemDto, WorkItemStatus } from "../api/types";
@@ -42,10 +42,13 @@ export function ProjectBoard({
   tasks,
   mode,
   showProject = false,
+  colorOf,
   onEdit,
   onChanged,
 }: {
   tasks: WorkItemDto[];
+  /** Color con el que teñir cada tarjeta (el de su proyecto); sin él, las tarjetas van sin color. */
+  colorOf?: (task: WorkItemDto) => string | undefined;
   mode: BoardMode;
   /** Muestra el nombre del proyecto en cada tarjeta (útil cuando el tablero mezcla proyectos). */
   showProject?: boolean;
@@ -145,7 +148,7 @@ export function ProjectBoard({
               <div className="board-cards">
                 {items.length === 0 && <div className="empty-mini">Sin tareas</div>}
                 {items.map((t) => (
-                  <BoardCard key={t.id} showProject={showProject} task={t} draggable onEdit={onEdit} onStatus={changeStatus} onChanged={onChanged} />
+                  <BoardCard key={t.id} color={colorOf?.(t)} showProject={showProject} task={t} draggable onEdit={onEdit} onStatus={changeStatus} onChanged={onChanged} />
                 ))}
               </div>
             </section>
@@ -210,7 +213,7 @@ export function ProjectBoard({
               <div className="board-cards">
                 {items.length === 0 && <div className="empty-mini">Sin tareas</div>}
                 {items.map((t) => (
-                  <BoardCard key={t.id} showProject={showProject} showDue={false} task={t} draggable onEdit={onEdit} onStatus={changeStatus} onChanged={onChanged} />
+                  <BoardCard key={t.id} color={colorOf?.(t)} showProject={showProject} showDue={false} task={t} draggable onEdit={onEdit} onStatus={changeStatus} onChanged={onChanged} />
                 ))}
               </div>
             </section>
@@ -228,7 +231,7 @@ export function ProjectBoard({
           <div className="board-cards">
             {undated.length === 0 && <div className="empty-mini">Sin tareas</div>}
             {undated.map((t) => (
-              <BoardCard key={t.id} showProject={showProject} showDue={false} task={t} draggable onEdit={onEdit} onStatus={changeStatus} onChanged={onChanged} />
+              <BoardCard key={t.id} color={colorOf?.(t)} showProject={showProject} showDue={false} task={t} draggable onEdit={onEdit} onStatus={changeStatus} onChanged={onChanged} />
             ))}
           </div>
         </section>
@@ -247,11 +250,13 @@ function BoardCard({
   draggable = false,
   showProject = false,
   showDue = true,
+  color,
   onEdit,
   onStatus,
   onChanged,
 }: {
   task: WorkItemDto;
+  color?: string;
   draggable?: boolean;
   showProject?: boolean;
   /** Muestra "Vence ..."; se oculta en la vista semanal, donde la columna ya es ese día. */
@@ -265,13 +270,14 @@ function BoardCard({
 
   return (
     <article
-      className="board-card"
+      className={"board-card" + (color ? " task-colored" : "")}
+      style={color ? ({ "--pc": color } as CSSProperties) : undefined}
       draggable={draggable}
       onDragStart={(e) => e.dataTransfer.setData("text/plain", String(t.id))}
       onClick={() => onEdit(t)}
     >
       <div className={"board-card-title" + (t.status === "Completed" ? " done" : "")}>{t.title}</div>
-      {showProject && <div className="board-card-project">{t.projectName ?? "Sin proyecto"}</div>}
+      {showProject && <div className={"board-card-project" + (color ? " task-project" : "")}>{t.projectName ?? "Sin proyecto"}</div>}
 
       <div className="record-meta">
         <span className={"tag" + (t.priority === "High" || t.priority === "Urgent" ? " priority-" + t.priority.toLowerCase() : "")}>
