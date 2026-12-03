@@ -111,8 +111,9 @@ export function ExpenseShortcutSection({ onCreated }: { onCreated: () => void })
         <p className="connector-help">
           <b>B · Automático al pagar con Apple Pay.</b> Atajos → Automatización → Nueva → <i>Transacción</i> (Cartera), elige tus tarjetas y
           marca <i>Ejecutar inmediatamente</i>. Acción: <b>Obtener contenido de URL</b> (POST, misma cabecera) con <code>amount</code> ={" "}
-          <i>Importe</i> y <code>merchant</code> = <i>Comercio</i>. La categoría se deduce del último gasto en ese comercio; la primera vez
-          queda sin categoría y la eliges en Movimientos.
+          <i>Importe</i> y <code>merchant</code> = <i>Comercio</i>. No se abre ninguna app: el pago se apunta en segundo plano y ves la
+          notificación. La categoría sale del último gasto en ese comercio o, la primera vez, de su nombre (Mercadona → Supermercado, Repsol →
+          Transporte, Netflix → Suscripciones…); si no se reconoce, queda sin categoría y la eliges una vez en Movimientos.
         </p>
         <p className="connector-help">
           La cuenta es la del último gasto salvo que envíes <code>account</code> con su nombre. Si el token se filtra, revócalo abajo.

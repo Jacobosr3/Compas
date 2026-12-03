@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -464,6 +465,50 @@ public class FinanceService
         return cents;
     }
 
+    /// <summary>Palabras del nombre del comercio → categoría (de las de partida). Solo se usa si el usuario tiene esa categoría.</summary>
+    private static readonly (string Category, string[] Words)[] MerchantHints =
+    [
+        ("Supermercado", ["mercadona", "carrefour", "lidl", "aldi", "dia ", "eroski", "alcampo", "hipercor", "consum", "ahorramas",
+            "bonpreu", "caprabo", "gadis", "froiz", "masymas", "spar", "condis", "covirán", "coviran", "supermerc", "supermarket", "super ",
+            "alimentacion", "fruteria", "carniceria", "panaderia", "mercado"]),
+        ("Restaurantes", ["restaur", "bar ", "cafe", "cafeteria", "mcdonald", "burger", "kfc", "telepizza", "domino", "pizza", "tapas",
+            "taberna", "cerveceria", "starbucks", "just eat", "glovo", "uber eats", "deliveroo", "100 montaditos", "vips", "goiko", "sushi",
+            "kebab", "bodega", "meson", "asador", "brasa"]),
+        ("Transporte", ["repsol", "cepsa", "galp", "bp ", "shell", "petronor", "ballenoil", "plenoil", "gasolin", "carburante", "renfe",
+            "metro", "emt", "tmb", "alsa", "avanza", "uber", "cabify", "bolt", "free now", "taxi", "parking", "aparcamiento", "autopista",
+            "peaje", "iryo", "ouigo", "vueling", "iberia", "ryanair", "blablacar"]),
+        ("Suscripciones", ["netflix", "spotify", "hbo", "max.com", "disney", "prime video", "amazon prime", "apple.com/bill", "icloud",
+            "youtube", "google one", "dazn", "movistar plus", "filmin", "chatgpt", "openai", "anthropic", "claude"]),
+        ("Ropa", ["zara", "bershka", "pull&bear", "pull and bear", "stradivarius", "massimo dutti", "h&m", "primark", "mango", "decathlon",
+            "kiabi", "lefties", "springfield", "cortefiel", "nike", "adidas", "zalando", "shein", "vinted"]),
+        ("Salud", ["farmacia", "parafarmacia", "clinica", "dental", "dentista", "optica", "hospital", "fisio", "sanitas", "adeslas", "mapfre salud"]),
+        ("Casa", ["ikea", "leroy merlin", "bricomart", "bauhaus", "brico", "maisons du monde", "jysk", "conforama", "ferreteria"]),
+        ("Facturas", ["iberdrola", "endesa", "naturgy", "totalenergies", "holaluz", "repsol luz", "canal de isabel", "aguas de", "movistar",
+            "vodafone", "orange", "digi", "pepephone", "simyo", "lowi", "o2 ", "yoigo", "masmovil", "jazztel"]),
+        ("Ocio", ["cine", "yelmo", "cinesa", "kinepolis", "teatro", "ticketmaster", "entradas", "steam", "playstation", "nintendo", "xbox",
+            "fnac", "casa del libro", "museo", "gimnasio", "basic-fit", "basic fit", "mcfit", "anytime fitness", "booking", "airbnb", "hotel"]),
+    ];
+
+    private static FinanceCategory? GuessCategory(string foldedMerchant, List<FinanceCategory> cats)
+    {
+        // Por palabras, no por subcadenas, para que «dia» no salte con «India» ni «bar» con «Barcelona».
+        var tokens = Regex.Split(foldedMerchant, "[^a-z0-9&]+").Where(t => t.Length > 0).ToList();
+        var spaced = " " + string.Join(' ', tokens) + " ";
+        bool Matches(string word)
+        {
+            var w = Fold(word).Trim();
+            if (w.Contains(' ') || w.Contains('.') || w.Contains('/')) return spaced.Contains(" " + Regex.Replace(w, "[^a-z0-9&]+", " ").Trim() + " ");
+            return w.Length >= 5 ? tokens.Any(t => t.StartsWith(w, StringComparison.Ordinal)) : tokens.Contains(w);
+        }
+        foreach (var (name, words) in MerchantHints)
+        {
+            if (!words.Any(Matches)) continue;
+            var cat = cats.FirstOrDefault(c => Fold(c.Name) == Fold(name) && !c.IsArchived);
+            if (cat is not null) return cat;
+        }
+        return null;
+    }
+
     /// <summary>Nombres de las categorías de gasto y de las cuentas activas, para las listas del atajo.</summary>
     public async Task<(List<string> Categories, List<string> Accounts)> QuickOptionsAsync(CancellationToken ct)
     {
@@ -515,6 +560,8 @@ public class FinanceService
                 .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Take(500).Select(t => new { t.Note, t.CategoryId }).ToListAsync(ct);
             var hit = recent.FirstOrDefault(t => Fold(t.Note!).Trim() == key);
             category = hit is null ? null : cats.FirstOrDefault(c => c.Id == hit.CategoryId);
+            // Primera vez en ese comercio: se intenta por su nombre (cadenas conocidas y palabras típicas).
+            category ??= GuessCategory(key, cats);
         }
 
         var date = string.IsNullOrWhiteSpace(q.Date) ? DateTime.Today : ParseDate(q.Date, "date");

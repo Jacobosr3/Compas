@@ -96,3 +96,5 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
   del último gasto. Importe en texto flexible («12,50 €», «1.234,56», 12.5).
 - Instrucciones en la tarjeta: atajo manual (pide importe y categoría) y automatización de Cartera al pagar con Apple Pay.
 - Probado con curl en local (alta, categorías, aprendizaje por comercio, errores 400/401). Sin cambios de esquema.
+- Primera vez en un comercio: categoría por palabras de su nombre (cadenas españolas habituales → categorías de partida),
+  por palabras completas para no confundir «dia» con «India». Probado con curl.
