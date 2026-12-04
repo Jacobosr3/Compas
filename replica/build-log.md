@@ -125,3 +125,9 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 ## 2026-12-04 · Cobros de gastos compartidos en «Otros ingresos»
 
 - Al marcar como cobrada la parte de alguien, el ingreso se crea con la categoría «Otros ingresos». E2E F11 lo comprueba. 23/23.
+
+## 2026-12-04 · Presupuestos con arrastre de nómina a nómina
+
+- Los presupuestos van por tramos de nómina a nómina (o meses sin nómina). Cada tramo arrastra la suma de (límite − gastado) de los anteriores desde que se creó el presupuesto: disponible = límite + arrastre.
+- Nueva columna FinanceBudgets.CreatedAt (migración EF + scripts/add_finance_budget_createdat_postgres.sql, aplicada en Supabase). Los existentes arrastran desde hoy.
+- Comprobado a mano: sobran 20 € → 170 disponibles; gasto 200 → −30 → 120 en el siguiente. E2E 23/23.

@@ -30,3 +30,4 @@ Atajo de iPhone para apuntar gastos (manual o con Apple Pay),movimientos,should,
 Periodo de nómina a nómina,finanzas,should,no,yes,Resumen y medias desde la última nómina
 Cuenta de pago en ¿Me lo puedo permitir?,finanzas,should,no,yes,Avisa si esa cuenta no llega
 Atajo Apple Pay: cuenta por tarjeta y categoría del último,finanzas,should,no,yes,card + /quick/expense/last
+Arrastre de presupuesto entre tramos,finanzas,should,no,yes,Sobrante/exceso pasa al siguiente tramo de nómina

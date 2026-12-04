@@ -76,6 +76,8 @@ public class FinanceBudget : IUserOwned
     public int CategoryId { get; set; }
     public FinanceCategory? Category { get; set; }
     public long MonthlyLimitCents { get; set; }
+    /// <summary>Día en que se creó: lo que sobra o falta se arrastra de tramo en tramo desde el tramo que contiene esta fecha.</summary>
+    public DateTime CreatedAt { get; set; } = DateTime.Today;
 }
 
 /// <summary>Gasto o ingreso que se repite (alquiler, nómina, suscripciones). Se registra solo al llegar su fecha.</summary>

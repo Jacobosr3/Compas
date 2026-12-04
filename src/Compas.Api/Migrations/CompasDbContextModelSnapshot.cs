@@ -284,6 +284,9 @@ namespace Compas.Api.Migrations
                     b.Property<int>("CategoryId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("MonthlyLimitCents")
                         .HasColumnType("INTEGER");
 

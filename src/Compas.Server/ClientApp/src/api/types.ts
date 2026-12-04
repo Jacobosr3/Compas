@@ -538,6 +538,12 @@ export interface FinanceBudgetDto {
   categoryEmoji: string | null;
   monthlyLimitCents: number;
   spentCents: number;
+  /** Lo que sobró (+) o faltó (−) en los tramos anteriores. Disponible = monthlyLimitCents + carryCents. */
+  carryCents: number;
+  /** Tramo del presupuesto (yyyy-MM-dd, ambos incluidos): de nómina a nómina si periodFromPayday, si no el mes. */
+  periodStart: string;
+  periodEnd: string;
+  periodFromPayday: boolean;
 }
 
 export interface FinanceRecurringDto {

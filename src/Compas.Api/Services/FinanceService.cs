@@ -684,19 +684,83 @@ public class FinanceService
         return MonthStart(DateTime.Today);
     }
 
+    /// <summary>
+    /// Tramos de presupuesto: de nómina a nómina (por el día de la recurrente «Nómina» o por las nóminas apuntadas); sin
+    /// nómina, meses naturales. Devuelve el tramo [inicio, fin) que contiene una fecha y si va por nómina.
+    /// </summary>
+    private async Task<(Func<DateTime, (DateTime Start, DateTime End)> Of, bool FromPayday)> BudgetPeriodsAsync(CancellationToken ct)
+    {
+        var payroll = (await _db.FinanceRecurrings.AsNoTracking().Include(r => r.Category)
+                .Where(r => r.IsActive && r.Kind == "income" && r.Frequency == "monthly").ToListAsync(ct))
+            .Where(r => IsPayroll(r.Category?.Name, r.Name)).OrderByDescending(r => r.AmountCents).FirstOrDefault();
+        if (payroll is not null)
+        {
+            var anchor = payroll.AnchorDay;
+            return (d =>
+            {
+                var start = OnDay(d.Year, d.Month, anchor);
+                if (start > d) { var p = d.AddMonths(-1); start = OnDay(p.Year, p.Month, anchor); }
+                var n = start.AddMonths(1);
+                return (start, OnDay(n.Year, n.Month, anchor));
+            }, true);
+        }
+        var days = await PaydaysAsync(DateTime.Today, ct);
+        if (days.Count == 0) return (d => (MonthStart(d), MonthStart(d).AddMonths(1)), false);
+        return (d =>
+        {
+            var last = days.LastOrDefault(x => x <= d);
+            var start = last == default ? MonthStart(d) : last;
+            var next = days.FirstOrDefault(x => x > start);
+            var end = next == default ? start.AddMonths(1) : next;
+            if (last == default && end > MonthStart(d).AddMonths(1)) end = MonthStart(d).AddMonths(1);
+            return (start, end);
+        }, true);
+    }
+
+    /// <summary>
+    /// Presupuestos de un tramo (el actual, o el de <paramref name="month"/> contando hacia atrás desde el actual). Cada uno
+    /// lleva el arrastre: la suma de (límite − gastado) de los tramos anteriores desde que se creó.
+    /// </summary>
     public async Task<List<FinanceBudgetDto>> ListBudgetsAsync(string? month, CancellationToken ct)
     {
-        var start = ParseMonth(month);
-        var end = start.AddMonths(1);
+        var (periodOf, fromPayday) = await BudgetPeriodsAsync(ct);
+        var today = DateTime.Today;
+        var period = periodOf(today);
+        if (!string.IsNullOrWhiteSpace(month))
+        {
+            var wanted = ParseMonth(month);
+            var back = (today.Year - wanted.Year) * 12 + today.Month - wanted.Month;
+            for (var i = 0; i < back && i < 240; i++) period = periodOf(period.Start.AddDays(-1));
+        }
         var budgets = await _db.FinanceBudgets.AsNoTracking().Include(b => b.Category).ToListAsync(ct);
-        var spent = await _db.FinanceTransactions.AsNoTracking()
-            .Where(t => t.Kind == "expense" && t.Date >= start && t.Date < end && t.CategoryId != null)
-            .GroupBy(t => t.CategoryId!.Value).Select(g => new { g.Key, Sum = g.Sum(x => x.AmountCents) })
-            .ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
-        return budgets
-            .Select(b => new FinanceBudgetDto(b.Id, b.CategoryId, b.Category?.Name ?? "", b.Category?.Color ?? "#94a3b8", b.Category?.Emoji,
-                b.MonthlyLimitCents, spent.GetValueOrDefault(b.CategoryId)))
-            .OrderByDescending(b => b.MonthlyLimitCents > 0 ? b.SpentCents / (double)b.MonthlyLimitCents : 0).ToList();
+        if (budgets.Count == 0) return [];
+        // Sin fecha válida (filas antiguas): el arrastre empieza en el tramo actual.
+        DateTime Created(FinanceBudget b) => b.CreatedAt.Year < 2000 ? today : b.CreatedAt.Date;
+        var firstStart = budgets.Min(b => periodOf(Created(b)).Start);
+        var from = firstStart < period.Start ? firstStart : period.Start;
+        var catIds = budgets.Select(b => b.CategoryId).ToList();
+        var expenses = await _db.FinanceTransactions.AsNoTracking()
+            .Where(t => t.Kind == "expense" && t.CategoryId != null && catIds.Contains(t.CategoryId!.Value) && t.Date >= from && t.Date < period.End)
+            .Select(t => new { Cat = t.CategoryId!.Value, t.Date, t.AmountCents }).ToListAsync(ct);
+        long Spent(int cat, DateTime start, DateTime end) =>
+            expenses.Where(e => e.Cat == cat && e.Date >= start && e.Date < end).Sum(e => e.AmountCents);
+
+        return budgets.Select(b =>
+            {
+                long carry = 0;
+                var p = periodOf(Created(b));
+                for (var guard = 0; p.Start < period.Start && guard < 240; guard++)
+                {
+                    carry += b.MonthlyLimitCents - Spent(b.CategoryId, p.Start, p.End);
+                    var next = periodOf(p.End);
+                    if (next.Start <= p.Start) break;
+                    p = next;
+                }
+                return new FinanceBudgetDto(b.Id, b.CategoryId, b.Category?.Name ?? "", b.Category?.Color ?? "#94a3b8", b.Category?.Emoji,
+                    b.MonthlyLimitCents, Spent(b.CategoryId, period.Start, period.End), carry, D(period.Start), D(period.End.AddDays(-1)), fromPayday);
+            })
+            .OrderByDescending(b => b.MonthlyLimitCents + b.CarryCents > 0 ? b.SpentCents / (double)(b.MonthlyLimitCents + b.CarryCents) : double.MaxValue)
+            .ToList();
     }
 
     /// <summary>Crea o cambia el presupuesto de una categoría de gasto.</summary>

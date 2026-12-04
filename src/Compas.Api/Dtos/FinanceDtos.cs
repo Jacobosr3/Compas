@@ -46,7 +46,9 @@ public record FinanceImportResult(int Imported, int Skipped);
 
 public record FinanceBudgetDto(
     int Id, int CategoryId, string CategoryName, string CategoryColor, string? CategoryEmoji,
-    long MonthlyLimitCents, long SpentCents);
+    long MonthlyLimitCents, long SpentCents,
+    // Lo que sobró (+) o faltó (−) en los tramos anteriores; disponible = límite + arrastre.
+    long CarryCents = 0, string PeriodStart = "", string PeriodEnd = "", bool PeriodFromPayday = false);
 
 public record FinanceBudgetInput(int CategoryId, long MonthlyLimitCents);
 

@@ -6,7 +6,7 @@ import { ConfirmModal } from "../../components/ConfirmModal";
 import { toDateInputValue } from "../../utils/format";
 import { fmtEur } from "../../utils/money";
 import { Empty, FinModal, FormActions, MoneyField, ProgressBar } from "./parts";
-import { fmtMonthLabel, useSaver } from "./helpers";
+import { fmtMonthLabel, fmtShortDate, useSaver } from "./helpers";
 
 function shiftMonth(month: string, delta: number) {
   const [y, m] = month.split("-").map(Number);
@@ -14,7 +14,7 @@ function shiftMonth(month: string, delta: number) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-/** Presupuestos mensuales por categoría de gasto: cuánto llevas y cuánto te queda. */
+/** Presupuestos por categoría de gasto, de nómina a nómina: cuánto llevas, cuánto te queda y lo arrastrado del tramo anterior. */
 export function BudgetsTab({ categories, version, onChanged }: { categories: FinanceCategoryDto[]; version: number; onChanged: () => void }) {
   const current = toDateInputValue(new Date()).slice(0, 7);
   const [month, setMonth] = useState(current);
@@ -22,9 +22,12 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
   const [editing, setEditing] = useState<FinanceBudgetDto | "new" | null>(null);
 
   const list = budgets.data ?? [];
-  const limit = list.reduce((s, b) => s + b.monthlyLimitCents, 0);
-  const spent = list.reduce((s, b) => s + Math.min(b.spentCents, b.monthlyLimitCents), 0);
+  const avail = (b: FinanceBudgetDto) => b.monthlyLimitCents + b.carryCents;
+  const limit = list.reduce((s, b) => s + avail(b), 0);
+  const spent = list.reduce((s, b) => s + Math.min(b.spentCents, Math.max(avail(b), 0)), 0);
   const spentAll = list.reduce((s, b) => s + b.spentCents, 0);
+  const carryAll = list.reduce((s, b) => s + b.carryCents, 0);
+  const range = list[0]?.periodFromPayday ? `${fmtShortDate(list[0].periodStart)} – ${fmtShortDate(list[0].periodEnd)}` : null;
   const left = limit - spentAll;
   const free = categories.filter((c) => c.kind === "expense" && !c.isArchived && !list.some((b) => b.categoryId === c.id));
 
@@ -35,7 +38,10 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
           <button className="icon-btn" aria-label="Mes anterior" onClick={() => setMonth(shiftMonth(month, -1))}>
             ‹
           </button>
-          <span>{fmtMonthLabel(month, true)}</span>
+          <span>
+            {fmtMonthLabel(month, true)}
+            {range && <small className="fin-period-range">{range}</small>}
+          </span>
           <button className="icon-btn" aria-label="Mes siguiente" onClick={() => setMonth(shiftMonth(month, 1))} disabled={month === current}>
             ›
           </button>
@@ -53,9 +59,10 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
               <div className={"fin-hero-num small" + (left < 0 ? " neg" : "")}>{fmtEur(Math.abs(left))}</div>
             </div>
           </div>
-          <ProgressBar value={spentAll} max={limit} />
+          <ProgressBar value={spentAll} max={Math.max(limit, 1)} />
           <p className="fin-hint">
-            {fmtEur(spentAll)} de {fmtEur(limit)} presupuestados{spent < spentAll ? ` (${fmtEur(spentAll - spent)} por encima en alguna categoría)` : ""}.
+            {fmtEur(spentAll)} de {fmtEur(limit)} disponibles{carryAll !== 0 ? ` (${carryAll > 0 ? "+" : "−"}${fmtEur(Math.abs(carryAll))} arrastrados del tramo anterior)` : ""}
+            {spent < spentAll ? `; ${fmtEur(spentAll - spent)} por encima en alguna categoría` : ""}. Lo que sobre o falte pasa al siguiente tramo.
           </p>
         </section>
       )}
@@ -68,8 +75,9 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
 
       <ul className="fin-budgets">
         {list.map((b) => {
-          const rest = b.monthlyLimitCents - b.spentCents;
-          const pct = b.monthlyLimitCents > 0 ? Math.round((b.spentCents / b.monthlyLimitCents) * 100) : 0;
+          const available = avail(b);
+          const rest = available - b.spentCents;
+          const pct = available > 0 ? Math.round((b.spentCents / available) * 100) : b.spentCents > 0 ? 999 : 0;
           return (
             <li key={b.id}>
               <button className="card fin-budget" onClick={() => setEditing(b)}>
@@ -82,13 +90,19 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
                   </span>
                   <span className={"fin-budget-pct" + (pct > 100 ? " neg" : pct >= 85 ? " warn" : "")}>{pct} %</span>
                 </div>
-                <ProgressBar value={b.spentCents} max={b.monthlyLimitCents} color={b.categoryColor} />
+                <ProgressBar value={b.spentCents} max={Math.max(available, 1)} color={b.categoryColor} />
                 <div className="fin-budget-foot">
                   <span>
-                    {fmtEur(b.spentCents)} de {fmtEur(b.monthlyLimitCents)}
+                    {fmtEur(b.spentCents)} de {fmtEur(available)}
                   </span>
                   <span className={rest < 0 ? "neg" : ""}>{rest >= 0 ? `quedan ${fmtEur(rest)}` : `${fmtEur(-rest)} de más`}</span>
                 </div>
+                {b.carryCents !== 0 && (
+                  <div className="fin-budget-carry">
+                    {fmtEur(b.monthlyLimitCents)} {b.carryCents > 0 ? "+" : "−"} {fmtEur(Math.abs(b.carryCents))}{" "}
+                    {b.carryCents > 0 ? "que te sobraron" : "que te pasaste"} en tramos anteriores
+                  </div>
+                )}
               </button>
             </li>
           );
@@ -152,6 +166,9 @@ function BudgetModal({
           </div>
         )}
         <MoneyField label="Límite al mes" cents={limit} onChange={setLimit} autoFocus />
+        <p className="fin-hint">
+          Va de nómina a nómina (o por meses si no tienes nómina). Lo que te sobre se suma al siguiente tramo y lo que te pases se resta.
+        </p>
         <FormActions saving={saving} error={error} onCancel={onClose} onDelete={budget ? () => setConfirmDelete(true) : undefined} />
       </form>
       {confirmDelete && budget && (

@@ -170,11 +170,11 @@ export function OverviewTab({
                     <span>
                       {b.categoryEmoji} {b.categoryName}
                     </span>
-                    <span className={b.spentCents > b.monthlyLimitCents ? "neg" : ""}>
-                      {fmtEur(b.spentCents, true)} / {fmtEur(b.monthlyLimitCents, true)}
+                    <span className={b.spentCents > b.monthlyLimitCents + b.carryCents ? "neg" : ""}>
+                      {fmtEur(b.spentCents, true)} / {fmtEur(b.monthlyLimitCents + b.carryCents, true)}
                     </span>
                   </div>
-                  <ProgressBar value={b.spentCents} max={b.monthlyLimitCents} color={b.categoryColor} />
+                  <ProgressBar value={b.spentCents} max={Math.max(b.monthlyLimitCents + b.carryCents, 1)} color={b.categoryColor} />
                 </li>
               ))}
             </ul>
