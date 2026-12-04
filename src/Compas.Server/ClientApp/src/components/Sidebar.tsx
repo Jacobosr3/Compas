@@ -37,6 +37,16 @@ const items = [
     ),
   },
   {
+    to: "/comidas",
+    label: "Comidas",
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M7 3v6a2 2 0 002 2v10M7 3v5M11 3v5a2 2 0 01-2 2" />
+        <path d="M17 3c-1.7 1.2-3 3.6-3 6.5 0 1.6 1 2.5 3 2.5V21" />
+      </svg>
+    ),
+  },
+  {
     to: "/perfil",
     label: "Perfil",
     icon: (
