@@ -1,11 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Topbar } from "../components/Topbar";
 import { ProfileTabs } from "../components/ProfileTabs";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { VoiceButton } from "../components/VoiceButton";
 import { useApiData } from "../hooks/useApiData";
-import { mealsApi } from "../api";
+import { mealsApi, profileApi } from "../api";
+import { MacroTargetsCard, SlotsCard } from "./ProfilePage";
 import type { MealDto, MealItemDto, MealType, NutritionSummaryDto, NutritionTargetsDto } from "../api/types";
 import { toDateInputValue } from "../utils/format";
 import { errorText } from "../utils/errors";
@@ -60,6 +62,7 @@ export function MealsPage() {
   const meals = useApiData(() => mealsApi.list(day, day), [day]);
   const summary = useApiData(() => mealsApi.summary(), []);
   const [error, setError] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
 
   function reload() {
     meals.reload();
@@ -70,7 +73,28 @@ export function MealsPage() {
 
   return (
     <main className="main">
-      <Topbar title="Comidas" subtitle="Foto, estimación de Claude y tu confirmación" status={meals.status} onRefresh={reload} />
+      <Topbar
+        title="Comidas"
+        subtitle="Foto, estimación de Claude y tu confirmación"
+        status={meals.status}
+        onRefresh={reload}
+        leading={
+          <button className="icon-btn" title="Ajustes" aria-label="Ajustes" onClick={() => setShowSettings(true)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z" />
+            </svg>
+          </button>
+        }
+      />
+      {showSettings && (
+        <MealSettingsModal
+          onClose={() => {
+            setShowSettings(false);
+            summary.reload();
+          }}
+        />
+      )}
       <ProfileTabs />
 
       {meals.status === "error" && <ConnectionBanner message={meals.error || ""} />}
@@ -624,5 +648,42 @@ function MealCard({ meal, onChanged, onError }: { meal: MealDto; onChanged: () =
         />
       )}
     </article>
+  );
+}
+
+/** Ajustes de comidas (engranaje): los macros diarios y los huecos para entrenar, los mismos que en Perfil. */
+function MealSettingsModal({ onClose }: { onClose: () => void }) {
+  const profile = useApiData(() => profileApi.get(), []);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return createPortal(
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal modal-settings" role="dialog" aria-modal="true" aria-label="Ajustes" onClick={(e) => e.stopPropagation()}>
+        <h2>Ajustes</h2>
+        {error && <p className="connector-error">{error}</p>}
+        {profile.status === "loading" && <p className="empty-mini">Cargando…</p>}
+        {profile.status === "error" && <p className="connector-error">{profile.error}</p>}
+        {profile.data && (
+          <div className="settings-stack">
+            <MacroTargetsCard profileKey={JSON.stringify([profile.data.profile, profile.data.measurements[0]])} onError={setError} />
+            <SlotsCard slots={profile.data.trainingSlots} onChanged={profile.reload} onError={setError} />
+          </div>
+        )}
+        <div className="modal-actions">
+          <button className="btn-secondary" onClick={onClose}>
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

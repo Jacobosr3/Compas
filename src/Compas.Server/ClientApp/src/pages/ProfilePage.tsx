@@ -237,7 +237,7 @@ const MACRO_FIELDS = [
 
 type MacroKey = (typeof MACRO_FIELDS)[number]["key"];
 
-function MacroTargetsCard({ profileKey, onError }: { profileKey: string; onError: (message: string | null) => void }) {
+export function MacroTargetsCard({ profileKey, onError }: { profileKey: string; onError: (message: string | null) => void }) {
   // Se recarga cuando cambian el perfil o el último peso, porque de ellos sale el cálculo automático.
   const targets = useApiData(() => mealsApi.targets(), [profileKey]);
   const [values, setValues] = useState<Record<MacroKey, string>>({ proteinG: "", carbsG: "", fatG: "" });
@@ -608,7 +608,7 @@ function LiftGoalsCard({
 
 const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 
-function SlotsCard({
+export function SlotsCard({
   slots,
   onChanged,
   onError,

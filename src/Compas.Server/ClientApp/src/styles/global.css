@@ -3323,3 +3323,10 @@
 .shortcut-howto summary { cursor: pointer; font-size: 14px; font-weight: 500; margin-bottom: 8px; }
 .shortcut-howto ol { padding-left: 20px; margin: 0 0 12px; display: grid; gap: 6px; }
 .shortcut-howto code { font-size: 12px; }
+.modal-settings {
+  max-width: 620px;
+}
+.settings-stack {
+  display: grid;
+  gap: 16px;
+}
