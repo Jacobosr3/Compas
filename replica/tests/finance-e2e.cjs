@@ -242,6 +242,8 @@ async function step(name, fn) {
     await page.locator(".fin-modal .fin-owed-row.paid", { hasText: "Marta" }).waitFor();
     await page.keyboard.press("Escape");
     await page.locator(".fin-tx", { hasText: "Marta · Cena de cumpleaños" }).filter({ hasText: "+30,00" }).waitFor();
+    // Lo cobrado entra como ingreso en «Otros ingresos».
+    await page.locator(".fin-tx", { hasText: "Marta · Cena de cumpleaños" }).filter({ hasText: "Otros ingresos" }).waitFor();
     // Cambiar el reparto mantiene lo cobrado y ajusta su ingreso; quitar a alguien lo quita de la lista.
     await cena.click();
     await page.getByLabel("Lo que le toca a Marta").fill("40");

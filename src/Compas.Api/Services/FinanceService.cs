@@ -904,19 +904,24 @@ public class FinanceService
         return list.Select(ToDto).ToList();
     }
 
-    /// <summary>Marca como cobrada la parte de una persona: crea un ingreso con su importe en la cuenta del gasto.</summary>
+    /// <summary>Marca como cobrada la parte de una persona: crea un ingreso en «Otros ingresos» con su importe en la cuenta del gasto.</summary>
     public async Task<FinanceShareItemDto?> MarkSharePaidAsync(int id, CancellationToken ct)
     {
         var x = await SharesQuery().FirstOrDefaultAsync(s => s.Id == id, ct);
         if (x is null) return null;
         if (x.PaidTransactionId is null)
         {
+            // Lo que te devuelven va a «Otros ingresos» (si la tienes; si no, sin categoría).
+            await EnsureCategoriesAsync(ct);
+            var other = (await _db.FinanceCategories.Where(c => c.Kind == "income" && !c.IsArchived).ToListAsync(ct))
+                .FirstOrDefault(c => Fold(c.Name).Trim() == "otros ingresos");
             var income = new FinanceTransaction
             {
                 AccountId = x.Transaction!.AccountId,
                 Date = DateTime.Today,
                 AmountCents = x.AmountCents,
                 Kind = "income",
+                CategoryId = other?.Id,
                 Note = Optional($"{x.Name} · {x.Transaction.Note ?? "gasto compartido"}", 300),
             };
             x.PaidTransaction = income;

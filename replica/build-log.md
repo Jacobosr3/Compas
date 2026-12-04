@@ -121,3 +121,7 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 - Sin categoría adivinada: el atajo envía la que eliges; si no, queda sin categoría (a petición del usuario, se quitan la lista de comercios y el aprendizaje por historial).
 - `POST /api/quick/expense/last` con `category`: pone la categoría al último movimiento (≤30 min), para el paso opcional del atajo en comercios nuevos.
 - E2E F17. 23/23.
+
+## 2026-12-04 · Cobros de gastos compartidos en «Otros ingresos»
+
+- Al marcar como cobrada la parte de alguien, el ingreso se crea con la categoría «Otros ingresos». E2E F11 lo comprueba. 23/23.
