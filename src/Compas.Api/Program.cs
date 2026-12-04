@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -44,10 +45,25 @@ var usePostgres = string.Equals(dbProvider, "Postgres", StringComparison.Ordinal
 if (usePostgres)
     AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
+// El pooler de Supabase (Supavisor) en modo sesión (puerto 5432) solo admite 15 clientes en total y cada instancia
+// serverless abre su propio pool de Npgsql: una ráfaga de peticiones lo agota (EMAXCONNSESSION) y la API responde 500.
+// Se pasa al modo transacción (6543) y se acota el pool por instancia, salvo que la cadena ya lo indique.
+string? postgresConnection = null;
+if (usePostgres)
+{
+    var csb = new NpgsqlConnectionStringBuilder(builder.Configuration.GetConnectionString("Postgres"));
+    if (csb.Host?.Contains("pooler.supabase.com", StringComparison.OrdinalIgnoreCase) == true && csb.Port == 5432)
+        csb.Port = 6543;
+    if (!csb.ContainsKey("Maximum Pool Size")) csb.MaxPoolSize = 3;
+    if (!csb.ContainsKey("No Reset On Close")) csb.NoResetOnClose = true;
+    if (!csb.ContainsKey("Connection Idle Lifetime")) csb.ConnectionIdleLifetime = 5;
+    postgresConnection = csb.ConnectionString;
+}
+
 builder.Services.AddDbContext<CompasDbContext>(options =>
 {
     if (usePostgres)
-        options.UseNpgsql(builder.Configuration.GetConnectionString("Postgres"));
+        options.UseNpgsql(postgresConnection);
     else
         options.UseSqlite(builder.Configuration.GetConnectionString("Sqlite"));
 });
