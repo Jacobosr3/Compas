@@ -470,10 +470,14 @@ public class FinanceService
     [
         ("Supermercado", ["mercadona", "carrefour", "lidl", "aldi", "dia ", "eroski", "alcampo", "hipercor", "consum", "ahorramas",
             "bonpreu", "caprabo", "gadis", "froiz", "masymas", "spar", "condis", "covirán", "coviran", "supermerc", "supermarket", "super ",
-            "alimentacion", "fruteria", "carniceria", "panaderia", "mercado"]),
+            "alimentacion", "fruteria", "carniceria", "panaderia", "mercado", "hiber", "sanchez romero", "la plaza", "bm supermercados",
+            "supercor", "family cash", "makro", "costco", "ahorra mas", "dialprix", "lupa", "hiperusera", "carrefour express"]),
         ("Restaurantes", ["restaur", "bar ", "cafe", "cafeteria", "mcdonald", "burger", "kfc", "telepizza", "domino", "pizza", "tapas",
             "taberna", "cerveceria", "starbucks", "just eat", "glovo", "uber eats", "deliveroo", "100 montaditos", "vips", "goiko", "sushi",
-            "kebab", "bodega", "meson", "asador", "brasa"]),
+            "kebab", "bodega", "meson", "asador", "brasa", "lateral", "foster", "ginos", "tagliatella", "rodilla", "granier", "tgb",
+            "the good burger", "five guys", "popeyes", "taco bell", "honest greens", "la sureña", "tony roma", "udon", "wok", "poke",
+            "ramen", "tasca", "gastrobar", "cantina", "grill", "steakhouse", "pasteleria", "heladeria", "churreria", "tim hortons",
+            "costa coffee", "pans & company", "panaria", "santagloria", "la mafia", "lizarran", "muerde la pasta", "foodoo"]),
         ("Transporte", ["repsol", "cepsa", "galp", "bp ", "shell", "petronor", "ballenoil", "plenoil", "gasolin", "carburante", "renfe",
             "metro", "emt", "tmb", "alsa", "avanza", "uber", "cabify", "bolt", "free now", "taxi", "parking", "aparcamiento", "autopista",
             "peaje", "iryo", "ouigo", "vueling", "iberia", "ryanair", "blablacar"]),
@@ -624,7 +628,11 @@ public class FinanceService
             return new FinanceQuickExpenseResult(t.Id, cents, null, source.Name, D(date), $"Aportación: {euros} de {source.Name} a {h.Name}");
         }
 
-        var account = named ?? await DefaultAccountAsync(kind);
+        // La tarjeta de Cartera («BBVA Aqua», «imagin»…) elige la cuenta si alguna palabra de su nombre coincide.
+        var byCard = named is null ? AccountForCard(accounts, q.Card) : null;
+        var account = named ?? byCard ?? await DefaultAccountAsync(kind);
+        var cardHint = named is null && byCard is null && !string.IsNullOrWhiteSpace(q.Card)
+            ? $" · tarjeta «{q.Card.Trim()}» sin cuenta: pon su nombre a la cuenta" : "";
         await EnsureCategoriesAsync(ct);
         var cats = await _db.FinanceCategories.AsNoTracking().Where(c => c.Kind == kind).ToListAsync(ct);
         var category = ByName(cats, c => c.Name, q.Category ?? (q.Target is { } tg && !tg.Contains('→') ? tg : null));
@@ -634,15 +642,57 @@ public class FinanceService
             var key = Fold(note).Trim();
             var recent = await _db.FinanceTransactions.AsNoTracking().Where(t => t.Kind == kind && t.CategoryId != null && t.Note != null)
                 .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Take(500).Select(t => new { t.Note, t.CategoryId }).ToListAsync(ct);
-            var hit = recent.FirstOrDefault(t => Fold(t.Note!).Trim() == key);
+            // Exacto; si no, el mismo comercio en otro local («Lateral Fleming» → «Lateral Castellana»): misma primera palabra.
+            var first = FirstWord(key);
+            var hit = recent.FirstOrDefault(t => Fold(t.Note!).Trim() == key)
+                      ?? (first is null ? null : recent.FirstOrDefault(t => FirstWord(Fold(t.Note!)) == first));
             category = hit is null ? null : cats.FirstOrDefault(c => c.Id == hit.CategoryId);
             // Primera vez en ese comercio: se intenta por su nombre (cadenas conocidas y palabras típicas).
             if (kind == "expense") category ??= GuessCategory(key, cats);
         }
         var dto = await CreateTransactionAsync(new FinanceTransactionInput(account.Id, D(date), cents, kind, category?.Id, null, note), ct);
         var label = kind == "income" ? "Ingreso" : "Apuntado";
-        var message = $"{label}: {euros} en {category?.Name ?? "sin categoría"} · {account.Name}" + (note is null ? "" : $" ({note})");
+        var message = $"{label}: {euros} en {category?.Name ?? "sin categoría"} · {account.Name}" + (note is null ? "" : $" ({note})") + cardHint;
         return new FinanceQuickExpenseResult(dto.Id, cents, category?.Name, account.Name, D(date), message);
+    }
+
+    /// <summary>Palabras que no identifican a un comercio por sí solas.</summary>
+    private static readonly HashSet<string> GenericWords =
+        ["el", "la", "los", "las", "de", "del", "bar", "cafe", "restaurante", "rest", "the", "tienda", "super", "supermercado", "sl", "sa",
+         "slu", "farmacia", "parking", "gasolinera", "estacion", "es", "eess", "www", "com", "pago", "compra", "tpv", "pos"];
+
+    private static string? FirstWord(string folded) =>
+        Regex.Split(folded, "[^a-z0-9&]+").FirstOrDefault(t => t.Length >= 3 && !GenericWords.Contains(t) && !t.All(char.IsDigit));
+
+    private static readonly HashSet<string> CardWords = ["tarjeta", "card", "visa", "mastercard", "debito", "credito", "debit", "credit", "cuenta", "pay"];
+
+    /// <summary>Cuenta cuyo nombre aparece en el de la tarjeta (o al revés), por palabras. Null si no hay una sola clara.</summary>
+    private static FinanceAccount? AccountForCard(List<FinanceAccount> accounts, string? card)
+    {
+        if (string.IsNullOrWhiteSpace(card)) return null;
+        static HashSet<string> Words(string s) =>
+            Regex.Split(Fold(s), "[^a-z0-9]+").Where(t => t.Length >= 3 && !CardWords.Contains(t)).ToHashSet();
+        var cardWords = Words(card);
+        var exact = accounts.Where(a => Fold(a.Name).Trim() == Fold(card).Trim()).ToList();
+        if (exact.Count == 1) return exact[0];
+        var hits = accounts.Where(a => Words(a.Name).Overlaps(cardWords)).ToList();
+        return hits.Count == 1 ? hits[0] : null;
+    }
+
+    /// <summary>Pone la categoría al último gasto o ingreso apuntado en los últimos 30 minutos.</summary>
+    public async Task<string> QuickSetLastCategoryAsync(string? categoryName, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(categoryName)) throw new ArgumentException("Falta la categoría.");
+        var since = DateTime.UtcNow.AddMinutes(-30);
+        var t = await _db.FinanceTransactions.Where(x => (x.Kind == "expense" || x.Kind == "income") && x.CreatedAt >= since)
+            .OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct)
+            ?? throw new ArgumentException("No hay ningún movimiento apuntado en la última media hora.");
+        var cats = await _db.FinanceCategories.Where(c => c.Kind == t.Kind && !c.IsArchived).ToListAsync(ct);
+        var cat = ByName(cats, c => c.Name, categoryName) ?? throw new ArgumentException($"No hay ninguna categoría llamada «{categoryName.Trim()}».");
+        t.CategoryId = cat.Id;
+        await _db.SaveChangesAsync(ct);
+        var euros = (t.AmountCents / 100m).ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',') + " €";
+        return $"Listo: {euros}" + (t.Note is null ? "" : $" ({t.Note})") + $" en {cat.Name}";
     }
 
     public async Task<bool> DeleteTransactionAsync(int id, CancellationToken ct)

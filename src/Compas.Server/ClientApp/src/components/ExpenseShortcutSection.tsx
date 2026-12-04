@@ -119,9 +119,16 @@ export function ExpenseShortcutSection({ onCreated }: { onCreated: () => void })
         <p className="connector-help">
           <b>B · Automático al pagar con Apple Pay.</b> Atajos → Automatización → Nueva → <i>Transacción</i> (Cartera), elige tus tarjetas y
           marca <i>Ejecutar inmediatamente</i>. Acción: <b>Obtener contenido de URL</b> (POST, misma cabecera) con <code>amount</code> ={" "}
-          <i>Importe</i> y <code>merchant</code> = <i>Comercio</i>. No se abre ninguna app: el pago se apunta en segundo plano y ves la
-          notificación. La categoría sale del último gasto en ese comercio o, la primera vez, de su nombre (Mercadona → Supermercado, Repsol →
-          Transporte, Netflix → Suscripciones…); si no se reconoce, queda sin categoría y la eliges una vez en Movimientos.
+          <i>Importe</i>, <code>merchant</code> = <i>Comercio</i> y <code>card</code> = <i>Tarjeta o pase</i>. No se abre ninguna app: el
+          pago se apunta en segundo plano y ves la notificación. La cuenta es la que tenga en su nombre una palabra de la tarjeta («BBVA Aqua»
+          → Bbva). La categoría sale de gastos anteriores en ese comercio (también en otro local de la misma cadena) o, la primera vez, de su
+          nombre (Mercadona → Supermercado, Repsol → Transporte, Netflix → Suscripciones…).
+        </p>
+        <p className="connector-help">
+          <b>Opcional, para comercios nuevos:</b> después, <b>Si</b> el contenido de la URL <i>contiene</i> «sin categoría»: <b>Obtener
+          contenido de URL</b> de <code>…/api/quick/expense/categories</code>, <b>Elegir de la lista</b> y <b>Obtener contenido de URL</b> (POST)
+          a <code>…/api/quick/expense/last</code> con <code>category</code> = <i>Ítem seleccionado</i>. Solo te pregunta la primera vez en cada
+          comercio.
         </p>
         <p className="connector-help">
           En gastos e ingresos la cuenta es la del último movimiento de ese tipo salvo que envíes <code>account</code> con su nombre. Si el token se filtra, revócalo abajo.

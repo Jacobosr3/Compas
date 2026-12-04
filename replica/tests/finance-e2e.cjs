@@ -366,6 +366,32 @@ async function step(name, fn) {
     await card.locator(".fin-verdict", { hasText: "Saldría de Hucha" }).waitFor();
   });
 
+  await step("F17 atajo de Apple Pay: cuenta por la tarjeta y categoría aprendida", async () => {
+    const tk = await ctx.request.post(`${BASE}/api/tokens`, { data: { name: "Atajo e2e", kind: "expense" } });
+    assert.equal(tk.status(), 200);
+    const headers = { Authorization: "Bearer " + (await tk.json()).value };
+    const post = async (path, data) => {
+      const r = await ctx.request.post(`${BASE}/api/quick/${path}`, { headers, data });
+      return [r.status(), await r.text()];
+    };
+    // Tarjeta «HUCHA Visa» → cuenta Hucha; comercio desconocido → sin categoría.
+    let [st, txt] = await post("expense", { importe: "12,30", comercio: "Zumeria Pepita Centro", tarjeta: "HUCHA Visa" });
+    assert.equal(st, 200, txt);
+    assert.match(txt, /sin categoría · Hucha/, txt);
+    // El paso opcional del atajo: elegir la categoría del último.
+    [st, txt] = await post("expense/last", { categoria: "Restaurantes" });
+    assert.equal(st, 200, txt);
+    assert.match(txt, /en Restaurantes/, txt);
+    // Otro local de la misma cadena: aprende por la primera palabra. Tarjeta desconocida: avisa.
+    [st, txt] = await post("expense", { importe: "8", comercio: "ZUMERIA PEPITA AEROPUERTO", tarjeta: "Revolut" });
+    assert.equal(st, 200, txt);
+    assert.match(txt, /en Restaurantes/, txt);
+    assert.match(txt, /tarjeta «Revolut» sin cuenta/, txt);
+    // Cadena conocida: categoría por su nombre.
+    [st, txt] = await post("expense", { importe: "35", comercio: "Lateral Fleming", tarjeta: "Banco principal" });
+    assert.match(txt, /en Restaurantes · Banco principal/, txt);
+  });
+
   await step("sin errores de JavaScript", async () => assert.deepEqual(errors, []));
 
   await browser.close();

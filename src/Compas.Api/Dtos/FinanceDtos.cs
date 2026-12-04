@@ -33,7 +33,7 @@ public record FinanceTransactionInput(
 /// </summary>
 public record FinanceQuickExpense(
     string? Amount, string? Category, string? Account, string? Note, string? Merchant, string? Date,
-    string? Kind = null, string? Target = null, string? To = null);
+    string? Kind = null, string? Target = null, string? To = null, string? Card = null);
 
 /// <summary>Resultado del atajo: el movimiento creado y un mensaje listo para mostrar en una notificación.</summary>
 public record FinanceQuickExpenseResult(int Id, long AmountCents, string? Category, string Account, string Date, string Message);

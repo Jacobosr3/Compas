@@ -84,7 +84,8 @@ public class QuickExpenseController : ControllerBase
 
     /// <summary>
     /// Apunta un movimiento. Campos (JSON, formulario o query): amount (obligatorio), kind (gasto por defecto), target (lo
-    /// elegido en las opciones), category, account, to, note, merchant, date (yyyy-MM-dd).
+    /// elegido en las opciones), category, account, to, note, merchant, date (yyyy-MM-dd) y card (el nombre de la tarjeta de
+    /// Cartera: se busca la cuenta cuyo nombre aparece en él y, si no hay ninguna, se usa la de siempre).
     /// Devuelve un mensaje como «Apuntado: 12,50 € en Supermercado · Banco».
     /// </summary>
     [HttpPost("expense")]
@@ -128,7 +129,8 @@ public class QuickExpenseController : ControllerBase
             fields.GetValueOrDefault("date") ?? fields.GetValueOrDefault("fecha"),
             fields.GetValueOrDefault("kind") ?? fields.GetValueOrDefault("tipo"),
             fields.GetValueOrDefault("target") ?? fields.GetValueOrDefault("opcion"),
-            fields.GetValueOrDefault("to") ?? fields.GetValueOrDefault("destino"));
+            fields.GetValueOrDefault("to") ?? fields.GetValueOrDefault("destino"),
+            fields.GetValueOrDefault("card") ?? fields.GetValueOrDefault("tarjeta"));
         try
         {
             var result = await _finance.QuickExpenseAsync(input, ct);
@@ -138,5 +140,37 @@ public class QuickExpenseController : ControllerBase
         {
             return Text(ex.Message, 400);
         }
+    }
+
+    /// <summary>
+    /// Cambia la categoría del último gasto o ingreso apuntado (en los últimos 30 minutos). Para el paso opcional del
+    /// atajo que pregunta la categoría cuando el comercio es nuevo. Campo: category (o categoria).
+    /// </summary>
+    [HttpPost("expense/last")]
+    [RequestSizeLimit(4 * 1024)]
+    public async Task<IActionResult> SetLastCategory(CancellationToken ct)
+    {
+        if (!await AuthorizeAsync(ct)) return Text(Unauthorized401, 401);
+        string? category = Request.Query["category"].FirstOrDefault() ?? Request.Query["categoria"].FirstOrDefault();
+        try
+        {
+            if (category is null && Request.HasFormContentType)
+            {
+                var form = await Request.ReadFormAsync(ct);
+                category = form["category"].FirstOrDefault() ?? form["categoria"].FirstOrDefault();
+            }
+            else if (category is null && Request.ContentLength is not 0)
+            {
+                using var doc = await JsonDocument.ParseAsync(Request.Body, cancellationToken: ct);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                    foreach (var p in doc.RootElement.EnumerateObject())
+                        if ((p.Name.Equals("category", StringComparison.OrdinalIgnoreCase) || p.Name.Equals("categoria", StringComparison.OrdinalIgnoreCase))
+                            && p.Value.ValueKind == JsonValueKind.String)
+                            category = p.Value.GetString();
+            }
+            return Text(await _finance.QuickSetLastCategoryAsync(category, ct));
+        }
+        catch (JsonException) { return Text("El cuerpo no es un JSON válido.", 400); }
+        catch (ArgumentException ex) { return Text(ex.Message, 400); }
     }
 }
