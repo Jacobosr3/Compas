@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Topbar } from "../components/Topbar";
-import { ProfileTabs } from "../components/ProfileTabs";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { VoiceButton } from "../components/VoiceButton";
@@ -95,7 +94,6 @@ export function MealsPage() {
           }}
         />
       )}
-      <ProfileTabs />
 
       {meals.status === "error" && <ConnectionBanner message={meals.error || ""} />}
       {error && <p className="connector-error">{error}</p>}
