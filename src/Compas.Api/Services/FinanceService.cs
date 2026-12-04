@@ -465,54 +465,6 @@ public class FinanceService
         return cents;
     }
 
-    /// <summary>Palabras del nombre del comercio → categoría (de las de partida). Solo se usa si el usuario tiene esa categoría.</summary>
-    private static readonly (string Category, string[] Words)[] MerchantHints =
-    [
-        ("Supermercado", ["mercadona", "carrefour", "lidl", "aldi", "dia ", "eroski", "alcampo", "hipercor", "consum", "ahorramas",
-            "bonpreu", "caprabo", "gadis", "froiz", "masymas", "spar", "condis", "covirán", "coviran", "supermerc", "supermarket", "super ",
-            "alimentacion", "fruteria", "carniceria", "panaderia", "mercado", "hiber", "sanchez romero", "la plaza", "bm supermercados",
-            "supercor", "family cash", "makro", "costco", "ahorra mas", "dialprix", "lupa", "hiperusera", "carrefour express"]),
-        ("Restaurantes", ["restaur", "bar ", "cafe", "cafeteria", "mcdonald", "burger", "kfc", "telepizza", "domino", "pizza", "tapas",
-            "taberna", "cerveceria", "starbucks", "just eat", "glovo", "uber eats", "deliveroo", "100 montaditos", "vips", "goiko", "sushi",
-            "kebab", "bodega", "meson", "asador", "brasa", "lateral", "foster", "ginos", "tagliatella", "rodilla", "granier", "tgb",
-            "the good burger", "five guys", "popeyes", "taco bell", "honest greens", "la sureña", "tony roma", "udon", "wok", "poke",
-            "ramen", "tasca", "gastrobar", "cantina", "grill", "steakhouse", "pasteleria", "heladeria", "churreria", "tim hortons",
-            "costa coffee", "pans & company", "panaria", "santagloria", "la mafia", "lizarran", "muerde la pasta", "foodoo"]),
-        ("Transporte", ["repsol", "cepsa", "galp", "bp ", "shell", "petronor", "ballenoil", "plenoil", "gasolin", "carburante", "renfe",
-            "metro", "emt", "tmb", "alsa", "avanza", "uber", "cabify", "bolt", "free now", "taxi", "parking", "aparcamiento", "autopista",
-            "peaje", "iryo", "ouigo", "vueling", "iberia", "ryanair", "blablacar"]),
-        ("Suscripciones", ["netflix", "spotify", "hbo", "max.com", "disney", "prime video", "amazon prime", "apple.com/bill", "icloud",
-            "youtube", "google one", "dazn", "movistar plus", "filmin", "chatgpt", "openai", "anthropic", "claude"]),
-        ("Ropa", ["zara", "bershka", "pull&bear", "pull and bear", "stradivarius", "massimo dutti", "h&m", "primark", "mango", "decathlon",
-            "kiabi", "lefties", "springfield", "cortefiel", "nike", "adidas", "zalando", "shein", "vinted"]),
-        ("Salud", ["farmacia", "parafarmacia", "clinica", "dental", "dentista", "optica", "hospital", "fisio", "sanitas", "adeslas", "mapfre salud"]),
-        ("Casa", ["ikea", "leroy merlin", "bricomart", "bauhaus", "brico", "maisons du monde", "jysk", "conforama", "ferreteria"]),
-        ("Facturas", ["iberdrola", "endesa", "naturgy", "totalenergies", "holaluz", "repsol luz", "canal de isabel", "aguas de", "movistar",
-            "vodafone", "orange", "digi", "pepephone", "simyo", "lowi", "o2 ", "yoigo", "masmovil", "jazztel"]),
-        ("Ocio", ["cine", "yelmo", "cinesa", "kinepolis", "teatro", "ticketmaster", "entradas", "steam", "playstation", "nintendo", "xbox",
-            "fnac", "casa del libro", "museo", "gimnasio", "basic-fit", "basic fit", "mcfit", "anytime fitness", "booking", "airbnb", "hotel"]),
-    ];
-
-    private static FinanceCategory? GuessCategory(string foldedMerchant, List<FinanceCategory> cats)
-    {
-        // Por palabras, no por subcadenas, para que «dia» no salte con «India» ni «bar» con «Barcelona».
-        var tokens = Regex.Split(foldedMerchant, "[^a-z0-9&]+").Where(t => t.Length > 0).ToList();
-        var spaced = " " + string.Join(' ', tokens) + " ";
-        bool Matches(string word)
-        {
-            var w = Fold(word).Trim();
-            if (w.Contains(' ') || w.Contains('.') || w.Contains('/')) return spaced.Contains(" " + Regex.Replace(w, "[^a-z0-9&]+", " ").Trim() + " ");
-            return w.Length >= 5 ? tokens.Any(t => t.StartsWith(w, StringComparison.Ordinal)) : tokens.Contains(w);
-        }
-        foreach (var (name, words) in MerchantHints)
-        {
-            if (!words.Any(Matches)) continue;
-            var cat = cats.FirstOrDefault(c => Fold(c.Name) == Fold(name) && !c.IsArchived);
-            if (cat is not null) return cat;
-        }
-        return null;
-    }
-
     /// <summary>"gasto", "Ingreso", "inversión", "transfer"… → expense, income, transfer o investment. Sin tipo: gasto.</summary>
     internal static string QuickKind(string? kind)
     {
@@ -574,7 +526,7 @@ public class FinanceService
     /// <summary>
     /// Apunta un movimiento desde el atajo (gasto, ingreso, transferencia o aportación a inversión).
     /// <c>Target</c> es lo elegido en la lista de opciones: la categoría, el destino, o «Origen → Destino».
-    /// En gastos e ingresos sin categoría se usa la del último movimiento con el mismo concepto/comercio (y, en gastos, el nombre del comercio).
+    /// En gastos e ingresos la categoría es solo la que se envía: sin ella, el movimiento queda sin categoría.
     /// La cuenta, por nombre o la del último movimiento de ese tipo.
     /// </summary>
     public async Task<FinanceQuickExpenseResult> QuickExpenseAsync(FinanceQuickExpense q, CancellationToken ct)
@@ -636,33 +588,11 @@ public class FinanceService
         await EnsureCategoriesAsync(ct);
         var cats = await _db.FinanceCategories.AsNoTracking().Where(c => c.Kind == kind).ToListAsync(ct);
         var category = ByName(cats, c => c.Name, q.Category ?? (q.Target is { } tg && !tg.Contains('→') ? tg : null));
-        if (category is null && note is not null)
-        {
-            // Aprende del historial: el mismo comercio (o concepto) suele ir a la misma categoría.
-            var key = Fold(note).Trim();
-            var recent = await _db.FinanceTransactions.AsNoTracking().Where(t => t.Kind == kind && t.CategoryId != null && t.Note != null)
-                .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Take(500).Select(t => new { t.Note, t.CategoryId }).ToListAsync(ct);
-            // Exacto; si no, el mismo comercio en otro local («Lateral Fleming» → «Lateral Castellana»): misma primera palabra.
-            var first = FirstWord(key);
-            var hit = recent.FirstOrDefault(t => Fold(t.Note!).Trim() == key)
-                      ?? (first is null ? null : recent.FirstOrDefault(t => FirstWord(Fold(t.Note!)) == first));
-            category = hit is null ? null : cats.FirstOrDefault(c => c.Id == hit.CategoryId);
-            // Primera vez en ese comercio: se intenta por su nombre (cadenas conocidas y palabras típicas).
-            if (kind == "expense") category ??= GuessCategory(key, cats);
-        }
         var dto = await CreateTransactionAsync(new FinanceTransactionInput(account.Id, D(date), cents, kind, category?.Id, null, note), ct);
         var label = kind == "income" ? "Ingreso" : "Apuntado";
         var message = $"{label}: {euros} en {category?.Name ?? "sin categoría"} · {account.Name}" + (note is null ? "" : $" ({note})") + cardHint;
         return new FinanceQuickExpenseResult(dto.Id, cents, category?.Name, account.Name, D(date), message);
     }
-
-    /// <summary>Palabras que no identifican a un comercio por sí solas.</summary>
-    private static readonly HashSet<string> GenericWords =
-        ["el", "la", "los", "las", "de", "del", "bar", "cafe", "restaurante", "rest", "the", "tienda", "super", "supermercado", "sl", "sa",
-         "slu", "farmacia", "parking", "gasolinera", "estacion", "es", "eess", "www", "com", "pago", "compra", "tpv", "pos"];
-
-    private static string? FirstWord(string folded) =>
-        Regex.Split(folded, "[^a-z0-9&]+").FirstOrDefault(t => t.Length >= 3 && !GenericWords.Contains(t) && !t.All(char.IsDigit));
 
     private static readonly HashSet<string> CardWords = ["tarjeta", "card", "visa", "mastercard", "debito", "credito", "debit", "credit", "cuenta", "pay"];
 

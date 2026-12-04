@@ -118,6 +118,6 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 ## 2026-12-04 · Atajo de Apple Pay: cuenta y categoría
 
 - `card`/`tarjeta` en `POST /api/quick/expense`: la cuenta es la que comparte una palabra con el nombre de la tarjeta de Cartera; si no hay una clara, la de siempre y el mensaje lo avisa.
-- Categoría aprendida también por la primera palabra del comercio (otro local de la misma cadena) y más cadenas conocidas.
+- Sin categoría adivinada: el atajo envía la que eliges; si no, queda sin categoría (a petición del usuario, se quitan la lista de comercios y el aprendizaje por historial).
 - `POST /api/quick/expense/last` con `category`: pone la categoría al último movimiento (≤30 min), para el paso opcional del atajo en comercios nuevos.
 - E2E F17. 23/23.
