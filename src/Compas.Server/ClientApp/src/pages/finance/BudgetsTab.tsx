@@ -14,7 +14,7 @@ function shiftMonth(month: string, delta: number) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-/** Presupuestos mensuales por categoría de gasto: cuánto llevas, cuánto te queda y a cuánto tocas al día. */
+/** Presupuestos mensuales por categoría de gasto: cuánto llevas y cuánto te queda. */
 export function BudgetsTab({ categories, version, onChanged }: { categories: FinanceCategoryDto[]; version: number; onChanged: () => void }) {
   const current = toDateInputValue(new Date()).slice(0, 7);
   const [month, setMonth] = useState(current);
@@ -25,8 +25,6 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
   const limit = list.reduce((s, b) => s + b.monthlyLimitCents, 0);
   const spent = list.reduce((s, b) => s + Math.min(b.spentCents, b.monthlyLimitCents), 0);
   const spentAll = list.reduce((s, b) => s + b.spentCents, 0);
-  const now = new Date();
-  const daysLeft = month === current ? new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1 : 0;
   const left = limit - spentAll;
   const free = categories.filter((c) => c.kind === "expense" && !c.isArchived && !list.some((b) => b.categoryId === c.id));
 
@@ -54,12 +52,6 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
               <div className="fin-eyebrow">{left >= 0 ? "Te queda" : "Te has pasado"}</div>
               <div className={"fin-hero-num small" + (left < 0 ? " neg" : "")}>{fmtEur(Math.abs(left))}</div>
             </div>
-            {daysLeft > 0 && left > 0 && (
-              <div className="fin-perday">
-                <b>{fmtEur(Math.floor(left / daysLeft))}</b>
-                <span>al día durante {daysLeft} {daysLeft === 1 ? "día" : "días"}</span>
-              </div>
-            )}
           </div>
           <ProgressBar value={spentAll} max={limit} />
           <p className="fin-hint">

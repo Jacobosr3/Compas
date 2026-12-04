@@ -346,8 +346,6 @@
 .fin-progress.over span { background: var(--color-ember); }
 .fin-budget-total { margin-bottom: 16px; }
 .fin-budget-total-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-.fin-perday { display: flex; flex-direction: column; align-items: flex-end; font-size: 12px; color: var(--muted); }
-.fin-perday b { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
 .fin-budgets { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .fin-budget { width: 100%; text-align: left; display: grid; gap: 10px; padding: 16px 18px; }
 .fin-budget-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
