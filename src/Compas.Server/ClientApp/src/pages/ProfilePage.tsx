@@ -69,10 +69,8 @@ export function ProfilePage() {
             onSaved={overview.reload}
             onError={setError}
           />
-          <MacroTargetsCard profileKey={JSON.stringify([overview.data.profile, overview.data.measurements[0]])} onError={setError} />
           <MeasurementsCard measurements={overview.data.measurements} onChanged={overview.reload} onError={setError} />
           <LiftGoalsCard goals={overview.data.liftGoals} onChanged={overview.reload} onError={setError} />
-          <SlotsCard slots={overview.data.trainingSlots} onChanged={overview.reload} onError={setError} />
           <RulesCard rules={overview.data.exerciseRules} onChanged={overview.reload} onError={setError} />
         </div>
       )}
