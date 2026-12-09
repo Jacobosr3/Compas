@@ -25,7 +25,9 @@ public record MealConfirmInput(List<MealItemInput>? Items, string? MealType, str
 /// <summary>Cambia la descripción (nota) de una comida ya creada. Con <c>Reanalyze</c>, además vuelve a "Pending" para que Claude la estime de nuevo con la nota nueva.</summary>
 public record MealNoteInput(string? Note, bool Reanalyze = false);
 
-public record NutritionDayDto(string Date, int Meals, double Calories, double ProteinG, double CarbsG, double FatG);
+/// <summary>ActivityCalories: kcal de otros entrenamientos ese día; TargetCalories: objetivo de ese día (base + actividad).</summary>
+public record NutritionDayDto(string Date, int Meals, double Calories, double ProteinG, double CarbsG, double FatG,
+    double ActivityCalories = 0, double? TargetCalories = null);
 
 /// <summary>Gasto y objetivo calórico estimados con Mifflin-St Jeor; Note explica lo que falta si no se pudo calcular.</summary>
 /// <summary>
@@ -35,11 +37,13 @@ public record NutritionDayDto(string Date, int Meals, double Calories, double Pr
 public record NutritionTargetsDto(
     double? WeightKg, double? Bmr, double? MaintenanceCalories, double? TargetCalories, string Phase, string? Note,
     double? ProteinTargetG = null, double? CarbsTargetG = null, double? FatTargetG = null,
-    string MacroSource = "auto", double? AutoProteinTargetG = null, double? AutoCarbsTargetG = null, double? AutoFatTargetG = null);
+    string MacroSource = "auto", double? AutoProteinTargetG = null, double? AutoCarbsTargetG = null, double? AutoFatTargetG = null,
+    // Otros entrenamientos del día (cardio, deportes…): sus kcal se suman al objetivo y van a hidratos.
+    string? Date = null, double ActivityCalories = 0, List<string>? Activities = null, double? BaseTargetCalories = null);
 
 /// <summary>Gramos objetivo de macros fijados a mano (pasan a modo manual hasta que se restablezcan).</summary>
 public record MacroTargetsInput(double ProteinG, double CarbsG, double FatG);
 
 public record NutritionSummaryDto(
     string From, string To, List<NutritionDayDto> Days, double AverageCalories, int PendingMeals, int ProposedMeals,
-    NutritionTargetsDto Targets);
+    NutritionTargetsDto Targets, double? AverageTargetCalories = null);

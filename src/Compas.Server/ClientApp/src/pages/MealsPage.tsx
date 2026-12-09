@@ -61,12 +61,15 @@ export function MealsPage() {
   const [day, setDay] = useState(today);
   const meals = useApiData(() => mealsApi.list(day, day), [day]);
   const summary = useApiData(() => mealsApi.summary(), []);
+  // Objetivo del día que se está viendo: incluye las kcal de sus otros entrenamientos (cardio, deportes…).
+  const dayTargets = useApiData(() => mealsApi.dayTargets(day), [day]);
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
   function reload() {
     meals.reload();
     summary.reload();
+    dayTargets.reload();
   }
 
   const dayMeals = (meals.data ?? []).filter((m) => m.date === day);
@@ -88,6 +91,7 @@ export function MealsPage() {
           onClose={() => {
             setShowSettings(false);
             summary.reload();
+            dayTargets.reload();
           }}
         />
       )}
@@ -102,7 +106,7 @@ export function MealsPage() {
         today={today}
         meals={dayMeals}
         loading={meals.status === "loading"}
-        targets={summary.data?.targets ?? null}
+        targets={dayTargets.data ?? summary.data?.targets ?? null}
         onChange={setDay}
       />
 
@@ -224,6 +228,11 @@ function DayHero({
         </div>
       </div>
 
+      {targets?.activityCalories ? (
+        <p className="meal-hero-activity">
+          🏃 {(targets.activities ?? []).join(", ")}: <b>+{Math.round(targets.activityCalories)} kcal</b> sumadas al objetivo de este día
+        </p>
+      ) : null}
       <p className="meal-hero-foot">
         {meals.length === 0
           ? "Sin comidas este día"

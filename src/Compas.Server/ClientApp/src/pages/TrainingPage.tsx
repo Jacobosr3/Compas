@@ -4,6 +4,7 @@ import { FitnessTabs } from "../components/FitnessTabs";
 import { GearButton, SettingsModal } from "../components/SettingsModal";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { ActivitiesCard } from "./ActivitiesCard";
 import { useApiData } from "../hooks/useApiData";
 import { mealsApi, profileApi } from "../api";
 import type {
@@ -84,6 +85,7 @@ export function TrainingPage() {
             onSaved={overview.reload}
             onError={setError}
           />
+          <ActivitiesCard />
           <MeasurementsCard measurements={overview.data.measurements} onChanged={overview.reload} onError={setError} />
           <LiftGoalsCard goals={overview.data.liftGoals} onChanged={overview.reload} onError={setError} />
           <RulesCard rules={overview.data.exerciseRules} onChanged={overview.reload} onError={setError} />

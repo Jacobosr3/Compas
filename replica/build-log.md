@@ -135,3 +135,10 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 ## 2026-12-09 · Presupuestos: solo tu parte de los gastos compartidos
 
 - El gastado de cada presupuesto (y su arrastre) resta lo que les toca a los demás en los gastos compartidos. E2E F18. 24/24.
+
+## 2026-12-09 · Otros entrenamientos (no de pesas)
+
+- Fitness → Entrenamientos → «Otros entrenamientos»: deporte (nombre libre con sugerencias), categoría, día, duración, intensidad, zona trabajada, distancia, kcal (estimadas por MET netos o del reloj) y notas.
+- Sus kcal se suman al objetivo de comidas de ese día (a hidratos) al momento: /api/meals/targets?date=, resumen con activityCalories, targetCalories por día y averageTargetCalories.
+- MCP: list_activities; la progresión semanal de Hevy los usa para la fatiga.
+- Tabla TrainingActivities (migración EF + scripts/add_training_activities_postgres.sql, aplicada en Supabase).

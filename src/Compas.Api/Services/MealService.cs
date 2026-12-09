@@ -17,7 +17,13 @@ public class MealService
 
     private readonly CompasDbContext _db;
 
-    public MealService(CompasDbContext db) => _db = db;
+    private readonly ActivityService _activities;
+
+    public MealService(CompasDbContext db, ActivityService activities)
+    {
+        _db = db;
+        _activities = activities;
+    }
 
     private static string D(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -305,6 +311,33 @@ public class MealService
     /// <summary>Objetivo calórico y de macros actual (automático o manual).</summary>
     public Task<NutritionTargetsDto> GetTargetsAsync(CancellationToken ct) => TargetsAsync(DateTime.Today, ct);
 
+    /// <summary>Suma al objetivo las kcal de otros entrenamientos del día: van enteras a hidratos (4 kcal/g).</summary>
+    private static NutritionTargetsDto WithActivity(NutritionTargetsDto t, DateTime day, double kcal, List<string> names)
+    {
+        var date = D(day);
+        if (kcal <= 0) return t with { Date = date, BaseTargetCalories = t.TargetCalories };
+        var extraCarbs = Math.Round(kcal / 4);
+        return t with
+        {
+            Date = date,
+            ActivityCalories = kcal,
+            Activities = names,
+            BaseTargetCalories = t.TargetCalories,
+            TargetCalories = t.TargetCalories + kcal,
+            CarbsTargetG = t.CarbsTargetG + extraCarbs,
+            AutoCarbsTargetG = t.AutoCarbsTargetG + extraCarbs,
+        };
+    }
+
+    /// <summary>Objetivo de un día concreto: el actual más las kcal de los otros entrenamientos de ese día.</summary>
+    public async Task<NutritionTargetsDto> GetDayTargetsAsync(DateTime day, CancellationToken ct)
+    {
+        var baseTargets = await TargetsAsync(DateTime.Today, ct);
+        var act = await _activities.CaloriesByDayAsync(day.Date, day.Date, ct);
+        var (kcal, names) = act.TryGetValue(day.Date, out var a) ? a : (0, new List<string>());
+        return WithActivity(baseTargets, day.Date, kcal, names);
+    }
+
     /// <summary>Fija a mano los gramos objetivo de proteína, hidratos y grasa.</summary>
     public async Task<NutritionTargetsDto> SetMacroTargetsAsync(MacroTargetsInput input, CancellationToken ct)
     {
@@ -352,14 +385,23 @@ public class MealService
             .Where(m => m.Status == MealStatus.Confirmed && m.Date >= from && m.Date <= to)
             .Select(m => new { m.Date, m.TotalCalories, m.ProteinG, m.CarbsG, m.FatG })
             .ToListAsync(ct);
+        var targets = await TargetsAsync(DateTime.Today, ct);
+        var activity = await _activities.CaloriesByDayAsync(from, to, ct);
+        double ActivityOf(DateTime d) => activity.TryGetValue(d, out var a) ? a.Calories : 0;
         var days = meals.GroupBy(m => m.Date.Date).OrderBy(g => g.Key)
             .Select(g => new NutritionDayDto(D(g.Key), g.Count(), Math.Round(g.Sum(x => x.TotalCalories)),
-                Math.Round(g.Sum(x => x.ProteinG ?? 0)), Math.Round(g.Sum(x => x.CarbsG ?? 0)), Math.Round(g.Sum(x => x.FatG ?? 0))))
+                Math.Round(g.Sum(x => x.ProteinG ?? 0)), Math.Round(g.Sum(x => x.CarbsG ?? 0)), Math.Round(g.Sum(x => x.FatG ?? 0)),
+                ActivityOf(g.Key), targets.TargetCalories + ActivityOf(g.Key)))
             .ToList();
         var avg = days.Count == 0 ? 0 : Math.Round(days.Average(d => d.Calories));
+        // Media de los objetivos de esos mismos días (cada uno con su actividad): con eso se compara la media comida.
+        double? avgTarget = targets.TargetCalories is null || days.Count == 0 ? targets.TargetCalories : Math.Round(days.Average(d => d.TargetCalories ?? 0));
 
         var pending = await _db.MealLogs.CountAsync(m => m.Status == MealStatus.Pending, ct);
         var proposed = await _db.MealLogs.CountAsync(m => m.Status == MealStatus.Proposed, ct);
-        return new NutritionSummaryDto(D(from), D(to), days, avg, pending, proposed, await TargetsAsync(DateTime.Today, ct));
+        var today = DateTime.Today;
+        var todayTargets = WithActivity(targets, today, ActivityOf(today),
+            activity.TryGetValue(today, out var ta) ? ta.Names : []);
+        return new NutritionSummaryDto(D(from), D(to), days, avg, pending, proposed, todayTargets, avgTarget);
     }
 }

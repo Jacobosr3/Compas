@@ -382,6 +382,9 @@ export interface NutritionDayDto {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  /** kcal de otros entrenamientos ese día y objetivo de ese día (base + actividad). */
+  activityCalories: number;
+  targetCalories: number | null;
 }
 
 export interface NutritionTargetsDto {
@@ -401,6 +404,11 @@ export interface NutritionTargetsDto {
   autoProteinTargetG: number | null;
   autoCarbsTargetG: number | null;
   autoFatTargetG: number | null;
+  /** Día del objetivo (yyyy-MM-dd) y kcal de sus otros entrenamientos, ya sumadas a targetCalories (y a hidratos). */
+  date?: string | null;
+  activityCalories?: number;
+  activities?: string[] | null;
+  baseTargetCalories?: number | null;
 }
 
 export interface MacroTargetsInput {
@@ -719,4 +727,37 @@ export interface FinanceAffordResultDto {
   accountName?: string | null;
   /** Lo que quedaría en esa cuenta tras pagarlo al contado. */
   accountAfterCents?: number | null;
+}
+
+export type ActivityCategory = "cardio" | "team" | "racket" | "bodyweight" | "combat" | "outdoor" | "mobility" | "other";
+export type ActivityIntensity = "light" | "moderate" | "vigorous";
+export type ActivityFocus = "legs" | "upper" | "full" | "core";
+
+/** Entrenamiento que no es de pesas (los de pesas vienen de Hevy). */
+export interface TrainingActivityDto {
+  id: number;
+  date: string;
+  name: string;
+  category: ActivityCategory;
+  durationMinutes: number;
+  intensity: ActivityIntensity;
+  bodyFocus: ActivityFocus | null;
+  distanceKm: number | null;
+  /** kcal netas (por encima del reposo); caloriesManual si las puso el usuario. */
+  calories: number;
+  caloriesManual: boolean;
+  notes: string | null;
+}
+
+export interface TrainingActivityInput {
+  date: string;
+  name: string;
+  category: ActivityCategory;
+  durationMinutes: number;
+  intensity: ActivityIntensity;
+  bodyFocus?: ActivityFocus | null;
+  distanceKm?: number | null;
+  /** null = estimarlas. */
+  calories?: number | null;
+  notes?: string | null;
 }

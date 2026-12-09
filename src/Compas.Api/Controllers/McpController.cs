@@ -28,11 +28,13 @@ public class McpController : ControllerBase
     private readonly MealService _meals;
     private readonly CurrentUser _currentUser;
     private readonly PushService _push;
+    private readonly ActivityService _activities;
 
     public McpController(ApiTokenService tokens, WorkoutService workouts, ProfileService profile, MealService meals, CurrentUser currentUser,
-        PushService push)
+        PushService push, ActivityService activities)
     {
         _push = push;
+        _activities = activities;
         _tokens = tokens;
         _workouts = workouts;
         _profile = profile;
@@ -81,7 +83,8 @@ public class McpController : ControllerBase
                     ["serverInfo"] = new JsonObject { ["name"] = "compas", ["version"] = "1.0.0" },
                     ["instructions"] = "Conector de Compás. Antes de programar, lee get_profile (fase volumen/mantenimiento/definición, peso objetivo, "
                                        + "medidas, objetivos de fuerza, huecos semanales de entreno y reglas de progresión por ejercicio) y list_calendar_events "
-                                       + "(bloques ocupados) para no pisar nada. upsert_workout_session programa un entreno con sus pesos objetivo "
+                                       + "(bloques ocupados) para no pisar nada. list_activities da los entrenamientos que no son de pesas (cardio, "
+                                       + "deportes, fuerza sin pesas…): tenlos en cuenta para la fatiga y las cargas. upsert_workout_session programa un entreno con sus pesos objetivo "
                                        + "(idempotente con source + externalId); con startTime también lo coloca en el calendario y en Google Calendar. "
                                        + "Las horas son siempre las locales del usuario (Europe/Madrid). "
                                        + "Comidas: list_pending_meals devuelve las fotos pendientes; estima alimentos, cantidades y calorías y guárdalo con "
@@ -386,9 +389,25 @@ public class McpController : ControllerBase
                     ["url"] = new JsonObject
                     {
                         ["type"] = "string",
-                        ["enum"] = new JsonArray("/", "/agenda", "/proyectos", "/bandeja", "/comidas", "/perfil"),
+                        ["enum"] = new JsonArray("/", "/agenda", "/proyectos", "/bandeja", "/comidas", "/entrenamientos", "/perfil"),
                         ["description"] = "Pantalla de Compás que se abre al tocar el aviso (por defecto, Hoy: \"/\")."
                     }
+                }
+            }),
+        Tool("list_activities",
+            "Entrenamientos que NO son de pesas registrados por el usuario en Compás (los de pesas están en Hevy): cardio, deportes de equipo "
+            + "o raqueta, fuerza sin pesas (calistenia, escalada…), combate, montaña/aire libre y movilidad. Cada uno con fecha, nombre, category "
+            + "(cardio, team, racket, bodyweight, combat, outdoor, mobility, other), durationMinutes, intensity (light, moderate, vigorous), "
+            + "bodyFocus (legs, upper, full, core o null), distanceKm y calories (kcal netas por encima del reposo; caloriesManual = true si las "
+            + "puso el usuario). Sus kcal ya se suman al objetivo calórico de ese día. Úsalo para ajustar la progresión de cargas según la "
+            + "fatiga de la semana. Por defecto, los últimos 7 días.",
+            new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["from"] = new JsonObject { ["type"] = "string", ["description"] = "yyyy-MM-dd" },
+                    ["to"] = new JsonObject { ["type"] = "string", ["description"] = "yyyy-MM-dd" }
                 }
             }),
         Tool("get_nutrition_summary",
@@ -396,7 +415,9 @@ public class McpController : ControllerBase
             + "el mantenimiento y objetivo calórico estimados (Mifflin-St Jeor con el perfil, el último peso y la fase: volumen +300 kcal, "
             + "definición −500 kcal) y los gramos objetivo de proteínas, hidratos y grasas (proteína 1,8 g/kg o 2,2 en definición, grasa 0,9 g/kg "
             + "o 0,8 en definición, el resto en hidratos; si macroSource es \"manual\", el usuario los fijó a mano y los automáticos van en "
-            + "autoProteinTargetG/autoCarbsTargetG/autoFatTargetG). Por defecto, los últimos 7 días.",
+            + "autoProteinTargetG/autoCarbsTargetG/autoFatTargetG). Los otros entrenamientos (list_activities) suman sus kcal al objetivo "
+            + "de su día: cada día trae activityCalories y targetCalories, targets es el objetivo de hoy y averageTargetCalories la media de "
+            + "los objetivos de los días con comidas (compara con ella averageCalories). Por defecto, los últimos 7 días.",
             new JsonObject
             {
                 ["type"] = "object",
@@ -523,13 +544,25 @@ public class McpController : ControllerBase
                     var url = args["url"]?.GetValue<string>() ?? "/";
                     if (title.Length == 0 || body.Length == 0) throw new ArgumentException("Faltan 'title' y 'body'.");
                     if (title.Length > 80 || body.Length > 300) throw new ArgumentException("Demasiado largo: 'title' máx. 80 caracteres y 'body' máx. 300.");
-                    if (url is not ("/" or "/agenda" or "/proyectos" or "/bandeja" or "/comidas" or "/perfil")) url = "/";
+                    if (url is not ("/" or "/agenda" or "/proyectos" or "/bandeja" or "/comidas" or "/entrenamientos" or "/perfil")) url = "/";
                     if (!_push.Configured) return ToolResult("Las notificaciones no están configuradas en el servidor.", isError: true);
                     var sent = await _push.SendAsync(new PushNotification(title, body, url), ct);
                     if (sent > 0) return ToolResult($"Notificación enviada a {sent} dispositivo(s).");
                     return await _push.CountDevicesAsync(ct) > 0
                         ? ToolResult("No se pudo entregar la notificación (el servicio de push no respondió). Inténtalo más tarde.", isError: true)
                         : ToolResult("El usuario no tiene ningún dispositivo con las notificaciones activadas (se activan en Compás → Perfil).", isError: true);
+                }
+                case "list_activities":
+                {
+                    var to = DateTime.Today;
+                    var from = to.AddDays(-6);
+                    if (args["from"]?.GetValue<string>() is { Length: > 0 } f)
+                        from = WorkoutService.TryParseDate(f, out var d1) ? d1 : throw new ArgumentException("'from' debe ser yyyy-MM-dd.");
+                    if (args["to"]?.GetValue<string>() is { Length: > 0 } t)
+                        to = WorkoutService.TryParseDate(t, out var d2) ? d2 : throw new ArgumentException("'to' debe ser yyyy-MM-dd.");
+                    if (to < from || (to - from).TotalDays > 366) throw new ArgumentException("Rango no válido (máximo 366 días y 'to' no anterior a 'from').");
+                    var list = await _activities.ListAsync(from, to, ct);
+                    return ToolResult(list.Count == 0 ? "Sin otros entrenamientos en ese periodo." : JsonSerializer.Serialize(list, Json));
                 }
                 case "get_nutrition_summary":
                 {

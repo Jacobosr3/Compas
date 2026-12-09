@@ -34,6 +34,9 @@ import type {
   PushSubscribeInput,
   NutritionSummaryDto,
   NutritionTargetsDto,
+  ActivityCategory,
+  TrainingActivityDto,
+  TrainingActivityInput,
   MacroTargetsInput,
   FinanceOverviewDto,
   FinanceAccountDto,
@@ -221,6 +224,7 @@ export const mealsApi = {
   },
   /** Objetivo calórico y de macros (automático o manual). */
   targets: () => api.get<NutritionTargetsDto>("/api/meals/targets"),
+  dayTargets: (date: string) => api.get<NutritionTargetsDto>(`/api/meals/targets?date=${date}`),
   /** Fija los gramos a mano (modo manual). */
   setTargets: (dto: MacroTargetsInput) => api.put<NutritionTargetsDto>("/api/meals/targets", dto),
   /** Vuelve a los macros automáticos. */
@@ -285,4 +289,18 @@ export const financeApi = {
   createHolding: (input: FinanceHoldingInput) => api.post<FinanceHoldingDto>(`${F}/holdings`, input),
   updateHolding: (id: number, input: FinanceHoldingInput) => api.put<FinanceHoldingDto>(`${F}/holdings/${id}`, input),
   deleteHolding: (id: number) => api.delete<void>(`${F}/holdings/${id}`),
+};
+
+export const activitiesApi = {
+  list: (from?: string, to?: string) => {
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    const qs = params.toString();
+    return api.get<TrainingActivityDto[]>(`/api/activities${qs ? `?${qs}` : ""}`);
+  },
+  names: () => api.get<{ name: string; category: ActivityCategory }[]>("/api/activities/names"),
+  create: (dto: TrainingActivityInput) => api.post<TrainingActivityDto>("/api/activities", dto),
+  update: (id: number, dto: TrainingActivityInput) => api.put<TrainingActivityDto>(`/api/activities/${id}`, dto),
+  remove: (id: number) => api.delete<void>(`/api/activities/${id}`),
 };

@@ -66,8 +66,14 @@ public class MealsController : ControllerBase
         await _meals.DeleteAsync(id, ct) ? NoContent() : NotFound();
 
     /// <summary>Objetivo calórico y de macros (automático, o manual si se fijó a mano).</summary>
+    /// <summary>Objetivo de hoy o, con <c>date</c>, de ese día (con las kcal de sus otros entrenamientos).</summary>
     [HttpGet("targets")]
-    public Task<NutritionTargetsDto> Targets(CancellationToken ct) => _meals.GetTargetsAsync(ct);
+    public async Task<ActionResult<NutritionTargetsDto>> Targets([FromQuery] string? date, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(date)) return await _meals.GetTargetsAsync(ct);
+        if (!WorkoutService.TryParseDate(date, out var d)) return BadRequest("'date' debe ser yyyy-MM-dd.");
+        return await _meals.GetDayTargetsAsync(d, ct);
+    }
 
     [HttpPut("targets")]
     public async Task<ActionResult<NutritionTargetsDto>> SetTargets(MacroTargetsInput input, CancellationToken ct)

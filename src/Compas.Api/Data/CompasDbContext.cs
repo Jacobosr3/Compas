@@ -26,6 +26,7 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<GoogleCalendarSelection> GoogleCalendarSelections => Set<GoogleCalendarSelection>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<WorkoutSession> WorkoutSessions => Set<WorkoutSession>();
+    public DbSet<TrainingActivity> TrainingActivities => Set<TrainingActivity>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
     public DbSet<BodyMeasurement> BodyMeasurements => Set<BodyMeasurement>();
@@ -59,6 +60,7 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<GoogleCalendarSelection>().HasQueryFilter(x => x.UserId == CurrentUserId);
 
         modelBuilder.Entity<WorkoutSession>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<TrainingActivity>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<ApiToken>().HasQueryFilter(x => x.UserId == CurrentUserId);
 
         modelBuilder.Entity<UserProfile>().HasQueryFilter(x => x.UserId == CurrentUserId);
@@ -228,6 +230,16 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
             e.Property(g => g.ExerciseName).IsRequired().HasMaxLength(200);
             e.Property(g => g.HevyExerciseTemplateId).HasMaxLength(50);
             e.Property(g => g.Notes).HasMaxLength(1000);
+        });
+
+        modelBuilder.Entity<TrainingActivity>(e =>
+        {
+            e.HasIndex(a => new { a.UserId, a.Date });
+            e.Property(a => a.Name).IsRequired().HasMaxLength(80);
+            e.Property(a => a.Category).IsRequired().HasMaxLength(20);
+            e.Property(a => a.Intensity).IsRequired().HasMaxLength(20);
+            e.Property(a => a.BodyFocus).HasMaxLength(20);
+            e.Property(a => a.Notes).HasMaxLength(500);
         });
 
         modelBuilder.Entity<WorkoutSession>(e =>
