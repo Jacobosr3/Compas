@@ -2519,22 +2519,6 @@
   font-size: 14px;
   color: var(--muted);
 }
-.rail-account {
-  margin-top: auto;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-}
-@media (max-width: 720px) {
-  .rail-account {
-    margin-top: 0;
-    width: 48px;
-    flex: none;
-    max-width: none;
-    height: 54px;
-  }
-}
 .auth-legal {
   margin: 16px 0 0;
   text-align: center;
@@ -3329,4 +3313,18 @@
 .settings-stack {
   display: grid;
   gap: 16px;
+}
+.account-card {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.account-card p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
