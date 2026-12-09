@@ -3356,3 +3356,68 @@
 .activities-kcal small { color: var(--muted); font-weight: 400; font-size: 11px; }
 .meal-hero-activity { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
 .meal-hero-activity b { color: var(--text); }
+
+/* Ventana de ajustes en el móvil: nada puede ser más ancho que la pantalla */
+.modal-settings {
+  overflow-x: hidden;
+}
+.modal-settings .settings-stack,
+.modal-settings .settings-stack > *,
+.modal-settings .form-grid > *,
+.modal-settings .field {
+  min-width: 0;
+}
+.modal-settings input,
+.modal-settings select,
+.modal-settings textarea {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+/* iOS da a los campos de fecha un ancho propio que desborda la rejilla */
+.modal-settings input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+}
+.modal-settings .table-scroll {
+  max-width: 100%;
+}
+@media (max-width: 720px) {
+  .modal-settings .card {
+    padding: 16px 14px;
+  }
+  .modal-settings .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .modal-settings .form-grid.macro-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 360px) {
+  .modal-settings .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.modal-settings .segmented {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+}
+.modal-settings .segmented > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 6px;
+  padding-right: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 400px) {
+  .modal-settings .segmented > button {
+    font-size: 13px;
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+}
