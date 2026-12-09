@@ -9,6 +9,7 @@ import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { AgendaPage } from "./pages/AgendaPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { MealsPage } from "./pages/MealsPage";
+import { TrainingPage } from "./pages/TrainingPage";
 import { FinancePage } from "./pages/finance/FinancePage";
 
 export default function App() {
@@ -53,8 +54,10 @@ function AuthGate() {
           <Route path="/agenda" element={<AgendaPage />} />
           <Route path="/bandeja" element={<Navigate to="/proyectos" replace />} />
           {/* La página Entrenos se quitó: la progresión se aplica en las rutinas de Hevy. */}
-          <Route path="/entrenos" element={<Navigate to="/perfil" replace />} />
+          <Route path="/entrenos" element={<Navigate to="/entrenamientos" replace />} />
           <Route path="/comidas" element={<MealsPage />} />
+          <Route path="/entrenamientos" element={<TrainingPage />} />
+          <Route path="/fitness" element={<Navigate to="/comidas" replace />} />
           <Route path="/finanzas" element={<FinancePage />} />
           <Route path="/perfil" element={<ProfilePage />} />
         </Routes>

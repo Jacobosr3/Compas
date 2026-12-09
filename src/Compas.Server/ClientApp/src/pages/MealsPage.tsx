@@ -6,7 +6,8 @@ import { ConfirmModal } from "../components/ConfirmModal";
 import { VoiceButton } from "../components/VoiceButton";
 import { useApiData } from "../hooks/useApiData";
 import { mealsApi, profileApi } from "../api";
-import { MacroTargetsCard, SlotsCard } from "./ProfilePage";
+import { MacroTargetsCard, SlotsCard } from "./TrainingPage";
+import { FitnessTabs } from "../components/FitnessTabs";
 import type { MealDto, MealItemDto, MealType, NutritionSummaryDto, NutritionTargetsDto } from "../api/types";
 import { toDateInputValue } from "../utils/format";
 import { errorText } from "../utils/errors";
@@ -73,7 +74,7 @@ export function MealsPage() {
   return (
     <main className="main">
       <Topbar
-        title="Comidas"
+        title="Fitness"
         subtitle="Foto, estimación de Claude y tu confirmación"
         status={meals.status}
         onRefresh={reload}
@@ -86,6 +87,7 @@ export function MealsPage() {
           </button>
         }
       />
+      <FitnessTabs />
       {showSettings && (
         <MealSettingsModal
           onClose={() => {

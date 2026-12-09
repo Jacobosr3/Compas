@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { PROFILE_SECTION_PATHS } from "./profileSection";
+import { FITNESS_SECTION_PATHS } from "./fitnessSection";
 
 const items = [
   {
@@ -36,11 +37,10 @@ const items = [
   },
   {
     to: "/comidas",
-    label: "Comidas",
+    label: "Fitness",
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <path d="M7 3v6a2 2 0 002 2v10M7 3v5M11 3v5a2 2 0 01-2 2" />
-        <path d="M17 3c-1.7 1.2-3 3.6-3 6.5 0 1.6 1 2.5 3 2.5V21" />
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+        <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" />
       </svg>
     ),
   },
@@ -64,7 +64,9 @@ export function Sidebar() {
   const activeIndex = items.findIndex((item) =>
     item.to === "/perfil"
       ? PROFILE_SECTION_PATHS.includes(pathname)
-      : item.to === "/"
+      : item.to === "/comidas"
+        ? FITNESS_SECTION_PATHS.includes(pathname)
+        : item.to === "/"
         ? pathname === "/"
         : pathname === item.to || pathname.startsWith(item.to + "/"),
   );
