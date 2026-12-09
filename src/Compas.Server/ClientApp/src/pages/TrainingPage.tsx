@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Topbar } from "../components/Topbar";
 import { FitnessTabs } from "../components/FitnessTabs";
+import { GearButton, SettingsModal } from "../components/SettingsModal";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { useApiData } from "../hooks/useApiData";
@@ -47,11 +48,27 @@ function fmtDay(date: string): string {
 export function TrainingPage() {
   const overview = useApiData(() => profileApi.get(), []);
   const [error, setError] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
 
   return (
     <main className="main">
-      <Topbar title="Fitness" subtitle="Objetivos y medidas para programar tus pesos" status={overview.status} onRefresh={overview.reload} />
+      <Topbar
+        title="Fitness"
+        subtitle="Objetivos y medidas para programar tus pesos"
+        status={overview.status}
+        onRefresh={overview.reload}
+        leading={<GearButton onClick={() => setShowSettings(true)} />}
+      />
       <FitnessTabs />
+      {showSettings && (
+        <SettingsModal onClose={() => setShowSettings(false)} error={error}>
+          {overview.data ? (
+            <SlotsCard slots={overview.data.trainingSlots} onChanged={overview.reload} onError={setError} />
+          ) : (
+            <p className="empty-mini">Cargando…</p>
+          )}
+        </SettingsModal>
+      )}
       {overview.status === "error" && <ConnectionBanner message={overview.error || ""} />}
       {error && <p className="connector-error">{error}</p>}
       {overview.status === "loading" && (
@@ -600,7 +617,7 @@ function LiftGoalsCard({
 
 const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 
-export function SlotsCard({
+function SlotsCard({
   slots,
   onChanged,
   onError,
