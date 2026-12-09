@@ -131,3 +131,7 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 - Los presupuestos van por tramos de nómina a nómina (o meses sin nómina). Cada tramo arrastra la suma de (límite − gastado) de los anteriores desde que se creó el presupuesto: disponible = límite + arrastre.
 - Nueva columna FinanceBudgets.CreatedAt (migración EF + scripts/add_finance_budget_createdat_postgres.sql, aplicada en Supabase). Los existentes arrastran desde hoy.
 - Comprobado a mano: sobran 20 € → 170 disponibles; gasto 200 → −30 → 120 en el siguiente. E2E 23/23.
+
+## 2026-12-09 · Presupuestos: solo tu parte de los gastos compartidos
+
+- El gastado de cada presupuesto (y su arrastre) resta lo que les toca a los demás en los gastos compartidos. E2E F18. 24/24.

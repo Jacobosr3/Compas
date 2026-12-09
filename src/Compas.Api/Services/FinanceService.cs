@@ -741,9 +741,15 @@ public class FinanceService
         var catIds = budgets.Select(b => b.CategoryId).ToList();
         var expenses = await _db.FinanceTransactions.AsNoTracking()
             .Where(t => t.Kind == "expense" && t.CategoryId != null && catIds.Contains(t.CategoryId!.Value) && t.Date >= from && t.Date < period.End)
-            .Select(t => new { Cat = t.CategoryId!.Value, t.Date, t.AmountCents }).ToListAsync(ct);
+            .Select(t => new { t.Id, Cat = t.CategoryId!.Value, t.Date, t.AmountCents }).ToListAsync(ct);
+        // En los gastos compartidos solo cuenta tu parte: se resta lo que les toca a los demás (lo hayan pagado o no).
+        var txIds = expenses.Select(e => e.Id).ToList();
+        var othersShare = await _db.FinanceTransactionShares.AsNoTracking().Where(x => txIds.Contains(x.TransactionId))
+            .GroupBy(x => x.TransactionId).Select(g => new { g.Key, Sum = g.Sum(x => x.AmountCents) })
+            .ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
         long Spent(int cat, DateTime start, DateTime end) =>
-            expenses.Where(e => e.Cat == cat && e.Date >= start && e.Date < end).Sum(e => e.AmountCents);
+            expenses.Where(e => e.Cat == cat && e.Date >= start && e.Date < end)
+                .Sum(e => Math.Max(0, e.AmountCents - othersShare.GetValueOrDefault(e.Id)));
 
         return budgets.Select(b =>
             {

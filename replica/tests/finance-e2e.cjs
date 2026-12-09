@@ -394,6 +394,23 @@ async function step(name, fn) {
     assert.match(txt, /en Restaurantes · Banco principal/, txt);
   });
 
+  await step("F18 presupuesto: de un gasto compartido solo cuenta tu parte", async () => {
+    const api = (path) => `${BASE}/api/finance/${path}`;
+    const rest = async () => (await (await ctx.request.get(api("budgets"))).json()).find((b) => b.categoryName === "Restaurantes");
+    const before = (await rest()).spentCents;
+    const accounts = await (await ctx.request.get(api("accounts"))).json();
+    const cats = await (await ctx.request.get(api("categories"))).json();
+    const today = new Date();
+    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const r = await ctx.request.post(api("transactions"), { data: {
+      accountId: accounts[0].id, date: iso, amountCents: 10000, kind: "expense",
+      categoryId: cats.find((c) => c.name === "Restaurantes").id, note: "Cena compartida e2e",
+      shares: [{ name: "Lucía", amountCents: 6000 }],
+    } });
+    assert.ok(r.ok(), await r.text());
+    assert.equal((await rest()).spentCents - before, 4000);
+  });
+
   await step("sin errores de JavaScript", async () => assert.deepEqual(errors, []));
 
   await browser.close();
