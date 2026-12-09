@@ -55,7 +55,7 @@ export function TrainingPage() {
     <main className="main">
       <Topbar
         title="Fitness"
-        subtitle="Objetivos y medidas para programar tus pesos"
+        subtitle="Otros entrenamientos y cuándo puedes entrenar"
         status={overview.status}
         onRefresh={overview.reload}
         leading={<GearButton onClick={() => setShowSettings(true)} />}
@@ -64,7 +64,17 @@ export function TrainingPage() {
       {showSettings && (
         <SettingsModal onClose={() => setShowSettings(false)} error={error}>
           {overview.data ? (
-            <SlotsCard slots={overview.data.trainingSlots} onChanged={overview.reload} onError={setError} />
+            <>
+              <GoalCard
+                profile={overview.data.profile}
+                latest={overview.data.measurements[0] ?? null}
+                onSaved={overview.reload}
+                onError={setError}
+              />
+              <MeasurementsCard measurements={overview.data.measurements} onChanged={overview.reload} onError={setError} />
+              <LiftGoalsCard goals={overview.data.liftGoals} onChanged={overview.reload} onError={setError} />
+              <RulesCard rules={overview.data.exerciseRules} onChanged={overview.reload} onError={setError} />
+            </>
           ) : (
             <p className="empty-mini">Cargando…</p>
           )}
@@ -79,16 +89,8 @@ export function TrainingPage() {
       )}
       {overview.data && (
         <div className="profile-grid">
-          <GoalCard
-            profile={overview.data.profile}
-            latest={overview.data.measurements[0] ?? null}
-            onSaved={overview.reload}
-            onError={setError}
-          />
           <ActivitiesCard />
-          <MeasurementsCard measurements={overview.data.measurements} onChanged={overview.reload} onError={setError} />
-          <LiftGoalsCard goals={overview.data.liftGoals} onChanged={overview.reload} onError={setError} />
-          <RulesCard rules={overview.data.exerciseRules} onChanged={overview.reload} onError={setError} />
+          <SlotsCard slots={overview.data.trainingSlots} onChanged={overview.reload} onError={setError} />
         </div>
       )}
     </main>
