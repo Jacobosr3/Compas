@@ -78,6 +78,33 @@ const B = process.env.BASE_URL || "http://localhost:5173", out = process.argv[2]
   await page.locator(".habit-round-btn[aria-label='Más opciones']").click(); await page.locator(".habit-menu button", { hasText: "Eliminar" }).click();
   await page.locator(".modal .btn-danger, .modal button", { hasText: "Eliminar" }).last().click(); await page.waitForTimeout(900);
   assert.equal(await page.locator(".habit-card").count(), 5);
+  // deslizar a la derecha sobre «Leer» (objetivo 1) lo marca; sobre «Beber agua» hasta la mitad ≈ 1250 ml
+  const swipe = async (name, frac) => {
+    const box = await page.locator(".habit-card", { hasText: name }).boundingBox();
+    const y = box.y + box.height / 2, x0 = box.x + 20;
+    await page.mouse.move(x0, y); await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(x0 + (box.width * frac * i) / 12, y);
+    await page.mouse.up(); await page.waitForTimeout(900);
+  };
+  await swipe("Leer", 0.95);
+  assert.match(await page.locator(".habit-card", { hasText: "Leer" }).innerText(), /1\/1/);
+  assert.equal(await page.locator(".habit-detail").count(), 0, "deslizar no debe abrir el detalle");
+  await swipe("Beber agua", 0.3);
+  const aguaTxt = await page.locator(".habit-card", { hasText: "Beber agua" }).innerText();
+  console.log("agua tras deslizar:", aguaTxt.replace(/\n/g, " "));
+  const w3 = await (await ctx.request.get(`${B}/api/habits/week`)).json();
+  const aguaHoy = Object.values(w3.habits.find(h => h.name === "Beber agua").counts)[0];
+  assert.ok(aguaHoy > 500 && aguaHoy % 250 === 0, "agua debe subir en pasos de 250: " + aguaHoy);
+  // organizar: bajar el primero
+  await page.locator(".habit-order-btn").click(); await page.waitForTimeout(300);
+  const first = await page.locator(".habit-order-row .habit-card-name").first().innerText();
+  await page.locator(".habit-order-arrows button[aria-label^='Bajar']").first().click(); await page.waitForTimeout(600);
+  await page.screenshot({ path: `${out}/7-organizar.png` });
+  await page.locator(".habit-order-bar .btn-primary").click(); await page.waitForTimeout(900);
+  const names = await page.locator(".habit-card .habit-card-name").allInnerTexts();
+  console.log("orden:", names.join(" > "));
+  assert.equal(names[1], first, "el primero pasa a segundo");
+  await page.screenshot({ path: `${out}/8-tras-deslizar.png` });
   const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   console.log("desborde horizontal:", ov, "errores:", errs);
   await page.screenshot({ path: `${out}/6-final.png` });

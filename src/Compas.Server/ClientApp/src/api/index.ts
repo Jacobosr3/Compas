@@ -313,6 +313,7 @@ export const habitsApi = {
   create: (dto: HabitInput) => api.post<{ id: number }>("/api/habits", dto),
   update: (id: number, dto: HabitInput) => api.put<void>(`/api/habits/${id}`, dto),
   remove: (id: number) => api.delete<void>(`/api/habits/${id}`),
+  order: (ids: number[]) => api.put<void>("/api/habits/order", ids),
   log: (id: number, date: string, data: { count?: number; note?: string }) =>
     api.put<void>(`/api/habits/${id}/log`, { date, ...data }),
   stats: (id: number) => api.get<HabitStatsDto>(`/api/habits/${id}/stats`),

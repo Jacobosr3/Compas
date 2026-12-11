@@ -121,6 +121,8 @@ export function HabitsPage() {
   const [editing, setEditing] = useState<HabitDto | "new" | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [ordering, setOrdering] = useState(false);
+  const [order, setOrder] = useState<number[] | null>(null);
 
   useEffect(() => {
     try {
@@ -172,6 +174,39 @@ export function HabitsPage() {
   }
 
   const openHabit = habits.find((h) => h.id === openId) ?? null;
+  const editable = day <= today;
+
+  async function setCount(h: HabitDto, count: number) {
+    try {
+      await habitsApi.log(h.id, day, { count });
+      setError(null);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      week.reload();
+    }
+  }
+
+  // Orden: mientras se organiza, la lista local manda; se guarda en cada movimiento.
+  const ordered = order ? order.map((id) => habits.find((h) => h.id === id)).filter((h): h is HabitDto => !!h) : habits;
+  async function move(index: number, delta: number) {
+    const ids = ordered.map((h) => h.id);
+    const j = index + delta;
+    if (j < 0 || j >= ids.length) return;
+    [ids[index], ids[j]] = [ids[j], ids[index]];
+    setOrder(ids);
+    try {
+      await habitsApi.order(ids);
+      setError(null);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+  function finishOrdering() {
+    setOrdering(false);
+    setOrder(null);
+    week.reload();
+  }
 
   return (
     <main className="main habits-page">
@@ -198,11 +233,26 @@ export function HabitsPage() {
             ›
           </button>
         </div>
-        <button className="habit-add-btn" aria-label="Nuevo hábito" title="Nuevo hábito" onClick={() => setEditing("new")}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        </button>
+<div className="habit-head-right">
+          {habits.length > 1 && (
+            <button
+              className={"habit-order-btn" + (ordering ? " active" : "")}
+              aria-label="Organizar hábitos"
+              title="Organizar hábitos"
+              aria-pressed={ordering}
+              onClick={() => (ordering ? finishOrdering() : setOrdering(true))}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4" />
+              </svg>
+            </button>
+          )}
+          <button className="habit-add-btn" aria-label="Nuevo hábito" title="Nuevo hábito" onClick={() => setEditing("new")}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       {week.data && (
@@ -263,13 +313,46 @@ export function HabitsPage() {
         <p className="habit-none">Ningún hábito para este día con estos filtros.</p>
       )}
 
-      <ul className="habit-list">
-        {visible.map((h) => (
-          <li key={h.id}>
-            <HabitCard habit={h} date={day} onOpen={() => setOpenId(h.id)} />
-          </li>
-        ))}
-      </ul>
+      {ordering ? (
+        <>
+          <div className="habit-order-bar">
+            <span>Usa las flechas para cambiar el orden. Se guarda solo.</span>
+            <button className="btn-primary btn-small" onClick={finishOrdering}>
+              Listo
+            </button>
+          </div>
+          <ul className="habit-list ordering">
+            {ordered.map((h, i) => (
+              <li key={h.id} className="habit-order-row">
+                <div className="habit-card static" style={{ "--hc": h.color, "--fill": "0%" } as React.CSSProperties}>
+                  <span className="habit-card-emoji">{h.emoji}</span>
+                  <span className="habit-card-name">{h.name}</span>
+                  {h.category && <span className="habit-card-cat">{h.category}</span>}
+                </div>
+                <div className="habit-order-arrows">
+                  <button aria-label={`Subir ${h.name}`} disabled={i === 0} onClick={() => void move(i, -1)}>
+                    ↑
+                  </button>
+                  <button aria-label={`Bajar ${h.name}`} disabled={i === ordered.length - 1} onClick={() => void move(i, 1)}>
+                    ↓
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <ul className="habit-list">
+            {visible.map((h) => (
+              <li key={h.id}>
+                <HabitCard habit={h} date={day} editable={editable} onOpen={() => setOpenId(h.id)} onSetCount={(c) => setCount(h, c)} />
+              </li>
+            ))}
+          </ul>
+          {visible.length > 0 && editable && <p className="habit-swipe-hint">Desliza una tarjeta hacia la derecha para apuntar la cantidad.</p>}
+        </>
+      )}
 
       {showFilters && <FilterSheet filters={filters} onChange={setFilters} onClose={() => setShowFilters(false)} />}
 
@@ -335,23 +418,113 @@ function Ring({ pct, size, stroke, color }: { pct: number; size: number; stroke:
 
 // ---------------- tarjeta ----------------
 
-function HabitCard({ habit: h, date, onOpen }: { habit: HabitDto; date: string; onOpen: () => void }) {
-  const count = countOf(h, date);
+/** Tope del deslizador: el objetivo (construir) o el doble del máximo (dejar), para poder pasarse. */
+function sliderMax(h: HabitDto): number {
+  if (h.kind === "quit") return Math.max(h.target * 2, h.target + 3 * h.step, 1);
+  return Math.max(h.target, 1);
+}
+function snap(h: HabitDto, frac: number): number {
+  const max = sliderMax(h);
+  if (frac >= 0.985) return max;
+  const v = Math.round((frac * max) / h.step) * h.step;
+  return Math.max(0, Math.min(max, v));
+}
+
+function HabitCard({
+  habit: h,
+  date,
+  editable,
+  onOpen,
+  onSetCount,
+}: {
+  habit: HabitDto;
+  date: string;
+  editable: boolean;
+  onOpen: () => void;
+  onSetCount: (count: number) => Promise<void>;
+}) {
+  const saved = countOf(h, date);
+  // Valor puesto con el dedo mientras llega la respuesta del servidor.
+  const [optimistic, setOptimistic] = useState<number | null>(null);
+  const [drag, setDrag] = useState<{ frac: number; count: number } | null>(null);
+  const gesture = useRef<{ x: number; y: number; startFrac: number; width: number; active: boolean; id: number } | null>(null);
+  const suppressClick = useRef(false);
+
+  useEffect(() => setOptimistic(null), [saved]);
+
+  const count = drag?.count ?? optimistic ?? saved;
   const done = isDone(h, count);
   const over = h.kind === "quit" && count > h.target;
   // Construir: se rellena según avanza. Dejar: llena mientras no te pases del límite.
-  const fill = h.kind === "quit" ? (over ? 0 : 1) : h.target ? Math.min(1, count / h.target) : 0;
+  const restFill = h.kind === "quit" ? (over ? 0 : 1) : h.target ? Math.min(1, count / h.target) : 0;
+  const fill = drag ? drag.frac : restFill;
+
+  function onPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
+    if (!editable || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    gesture.current = {
+      x: e.clientX,
+      y: e.clientY,
+      startFrac: Math.min(1, count / sliderMax(h)),
+      width: rect.width,
+      active: false,
+      id: e.pointerId,
+    };
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
+    const g = gesture.current;
+    if (!g || g.id !== e.pointerId) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    if (!g.active) {
+      // Empieza solo con un gesto claramente horizontal hacia la derecha; si es vertical, se deja hacer scroll.
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+        gesture.current = null;
+        return;
+      }
+      if (dx < 12 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+      g.active = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    const frac = Math.max(0, Math.min(1, g.startFrac + dx / g.width));
+    const c = snap(h, frac);
+    setDrag((d) => (d && d.count === c && Math.abs(d.frac - frac) < 0.002 ? d : { frac, count: c }));
+  }
+
+  function end(e: React.PointerEvent<HTMLButtonElement>, cancelled: boolean) {
+    const g = gesture.current;
+    gesture.current = null;
+    if (!g || !g.active) return;
+    suppressClick.current = true;
+    window.setTimeout(() => (suppressClick.current = false), 50);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    const final = drag?.count;
+    setDrag(null);
+    if (cancelled || final === undefined || final === saved) return;
+    setOptimistic(final);
+    if (navigator.vibrate) navigator.vibrate(10);
+    void onSetCount(final);
+  }
+
   return (
     <button
-      className={"habit-card" + (done ? " done" : "") + (over ? " over" : "")}
-      style={{ "--hc": h.color, "--fill": `${fill * 100}%` } as React.CSSProperties}
-      onClick={onOpen}
+      className={"habit-card" + (done ? " done" : "") + (over ? " over" : "") + (drag ? " dragging" : "")}
+      style={{ "--hc": h.color, "--hf": bright(h.color), "--fill": `${fill * 100}%` } as React.CSSProperties}
+      onClick={() => {
+        if (suppressClick.current) return;
+        onOpen();
+      }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={(e) => end(e, false)}
+      onPointerCancel={(e) => end(e, true)}
     >
       <span className="habit-card-fill" aria-hidden="true" />
       <span className="habit-card-emoji">{h.kind === "quit" && !h.emoji ? "🚫" : h.emoji}</span>
       <span className="habit-card-name">{h.name}</span>
       <span className="habit-card-right">
-        {h.streak > 0 && <span className="habit-card-streak">🔥 {h.streak} {h.streak === 1 ? "día" : "días"}</span>}
+        {h.streak > 0 && !drag && <span className="habit-card-streak">🔥 {h.streak} {h.streak === 1 ? "día" : "días"}</span>}
         <span className="habit-card-count">
           {fmt(count)}/{fmt(h.target)}
           {h.unit ? ` ${h.unit}` : ""}
