@@ -156,3 +156,8 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 - A las 22:45 llega un resumen con los hábitos de construir que quedan sin cumplir.
 - `POST /api/cron/habits` (cabecera `X-Cron-Secret` = `Cron__Secret`), llamado cada minuto por pg_cron + pg_net en Supabase. `ReminderLogs` evita repetir avisos.
 - `scripts/add_habit_reminders_postgres.sql` (aplicado).
+
+## 2026-12-11 · Atajo para sumar a un hábito
+
+- POST /api/quick/habit (token cmf_ del atajo): habit + amount opcional («330 ml», negativo resta, sin cantidad suma el paso). GET /api/quick/habit/list da los nombres.
+- Nombre sin tildes ni mayúsculas, vale un trozo si solo encaja un hábito.

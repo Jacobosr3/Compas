@@ -243,4 +243,55 @@ public partial class HabitService
         }
         return new HabitStatsDto(Streak(h, counts, today), best, doneDays, sched30, done30, last);
     }
+
+    private static string Norm(string s) =>
+        new string(s.Trim().ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
+
+    /// <summary>Nombres de los hábitos activos, en su orden (para «Elegir de la lista» en el atajo).</summary>
+    public async Task<List<string>> NamesAsync(CancellationToken ct) =>
+        await _db.Habits.AsNoTracking().Where(h => !h.IsArchived).OrderBy(h => h.SortOrder).ThenBy(h => h.Id)
+            .Select(h => h.Name).ToListAsync(ct);
+
+    /// <summary>
+    /// Suma <paramref name="amount"/> (en la unidad del hábito; sin cantidad, lo que suma cada toque) al contador de hoy
+    /// del hábito que se llame <paramref name="name"/> (sin distinguir mayúsculas ni tildes; vale un trozo si solo hay uno).
+    /// Una cantidad negativa resta. Devuelve el texto para la notificación del atajo.
+    /// </summary>
+    public async Task<string> QuickAddAsync(string? name, int? amount, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Falta el hábito (campo habit).");
+        var habits = await _db.Habits.Where(h => !h.IsArchived).ToListAsync(ct);
+        var n = Norm(name);
+        var h = habits.FirstOrDefault(x => Norm(x.Name) == n);
+        if (h is null)
+        {
+            var partial = habits.Where(x => Norm(x.Name).Contains(n)).ToList();
+            if (partial.Count == 1) h = partial[0];
+            else if (partial.Count > 1) throw new ArgumentException($"«{name}» coincide con varios hábitos: {string.Join(", ", partial.Select(x => x.Name))}.");
+            else throw new ArgumentException($"No hay ningún hábito llamado «{name}».");
+        }
+        var add = amount ?? h.Step;
+        if (add == 0) throw new ArgumentException("La cantidad no puede ser 0.");
+        if (Math.Abs(add) > 1_000_000) throw new ArgumentException("Cantidad no válida.");
+
+        var today = DateTime.Today;
+        var log = await _db.HabitLogs.FirstOrDefaultAsync(l => l.HabitId == h.Id && l.Date == today, ct);
+        if (log is null)
+        {
+            log = new HabitLog { HabitId = h.Id, Date = today };
+            _db.HabitLogs.Add(log);
+        }
+        log.Count = Math.Max(0, log.Count + add);
+        log.UpdatedAt = DateTime.UtcNow;
+        if (today < h.StartDate.Date) h.StartDate = today;
+        await _db.SaveChangesAsync(ct);
+
+        var unit = h.Unit is null ? "" : " " + h.Unit;
+        var sign = add > 0 ? "+" : "−";
+        var state = h.Kind == "quit"
+            ? log.Count > h.Target ? " · te has pasado del máximo" : ""
+            : log.Count >= h.Target ? " · ¡cumplido!" : $" · faltan {h.Target - log.Count}{unit}";
+        return $"{h.Emoji} {h.Name}: {sign}{Math.Abs(add)}{unit} → {log.Count}/{h.Target}{unit}{state}";
+    }
 }
