@@ -161,3 +161,8 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 
 - POST /api/quick/habit (token cmf_ del atajo): habit + amount opcional («330 ml», negativo resta, sin cantidad suma el paso). GET /api/quick/habit/list da los nombres.
 - Nombre sin tildes ni mayúsculas, vale un trozo si solo encaja un hábito.
+
+## 2026-12-11 · Dictado por voz: funciona más de una vez seguida
+
+- En iPhone stop() no siempre lanza onend y la sesión se quedaba abierta: el botón seguía en «Escuchando» y no volvía a dictar hasta cerrar la app.
+- Ahora hay una sola sesión viva a la vez; parar fuerza abort() si onend no llega en 1,2 s; si no arranca en 5 s se cierra; al pasar a segundo plano se suelta el micrófono.

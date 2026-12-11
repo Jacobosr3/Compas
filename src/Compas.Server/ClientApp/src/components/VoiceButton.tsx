@@ -8,6 +8,7 @@ type Recognition = {
   start: () => void;
   stop: () => void;
   abort: () => void;
+  onstart: (() => void) | null;
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
@@ -26,6 +27,34 @@ const ERRORS: Record<string, string> = {
   network: "El dictado necesita conexión a internet.",
 };
 
+/*
+ * En iPhone (Safari y la app de la pantalla de inicio) el reconocimiento se queda "enganchado" si una sesión
+ * no se cierra del todo: stop() a veces no llega a lanzar onend y la siguiente sesión no arranca hasta que se
+ * cierra la app. Por eso hay una sola sesión viva a la vez para toda la app, cada cierre acaba en abort()
+ * (que sí suelta el micrófono) y, si algo no responde a tiempo, se fuerza el cierre y se deja listo para otra vez.
+ */
+let active: { rec: Recognition; release: () => void } | null = null;
+
+function killActive() {
+  if (!active) return;
+  const { rec, release } = active;
+  active = null;
+  try {
+    rec.abort();
+  } catch {
+    /* ya estaba cerrada */
+  }
+  release();
+}
+
+if (typeof document !== "undefined") {
+  // Si la app pasa a segundo plano con el micro abierto, iOS no lo vuelve a dar al volver: se suelta antes.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") killActive();
+  });
+  window.addEventListener("pagehide", killActive);
+}
+
 /**
  * Botón de dictado por voz (español). Va añadiendo al texto lo que se dicta; mientras hablas muestra
  * el texto provisional. Si el navegador no tiene dictado, no se pinta.
@@ -34,20 +63,51 @@ export function VoiceButton({ value, onChange, onError }: { value: string; onCha
   const [listening, setListening] = useState(false);
   const recRef = useRef<Recognition | null>(null);
   const baseRef = useRef("");
+  const timers = useRef<number[]>([]);
   const Ctor = getRecognitionCtor();
 
-  useEffect(() => () => recRef.current?.abort(), []);
+  function clearTimers() {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+  }
+
+  useEffect(
+    () => () => {
+      clearTimers();
+      if (active && active.rec === recRef.current) killActive();
+    },
+    [],
+  );
 
   if (!Ctor) return null;
 
   function start() {
     onError?.(null);
+    clearTimers();
+    killActive(); // cualquier sesión anterior (de este u otro botón) se cierra del todo antes de abrir otra
+
     const rec = new Ctor!();
     rec.lang = "es-ES";
     rec.interimResults = true;
     rec.continuous = true;
     baseRef.current = value.trim();
+    let started = false;
+    let finished = false;
+
+    const release = () => {
+      if (finished) return;
+      finished = true;
+      clearTimers();
+      rec.onstart = rec.onresult = rec.onerror = rec.onend = null;
+      if (recRef.current === rec) recRef.current = null;
+      setListening(false);
+    };
+
+    rec.onstart = () => {
+      started = true;
+    };
     rec.onresult = (e) => {
+      started = true;
       // Se recompone todo lo dictado en cada evento (más robusto que acumular: Safari a veces repite resultados).
       let spoken = "";
       for (let i = 0; i < e.results.length; i++) spoken += e.results[i][0].transcript;
@@ -56,22 +116,52 @@ export function VoiceButton({ value, onChange, onError }: { value: string; onCha
     };
     rec.onerror = (e) => {
       if (e.error !== "aborted") onError?.(ERRORS[e.error] ?? "No se pudo usar el dictado. Prueba con el micrófono del teclado.");
+      if (active?.rec === rec) killActive();
+      else release();
     };
     rec.onend = () => {
-      setListening(false);
-      recRef.current = null;
+      if (active?.rec === rec) active = null;
+      release();
     };
+
+    active = { rec, release };
+    recRef.current = rec;
     try {
       rec.start();
-      recRef.current = rec;
       setListening(true);
     } catch {
-      onError?.("No se pudo iniciar el dictado.");
+      killActive();
+      onError?.("No se pudo iniciar el dictado. Vuelve a tocar «Dictar».");
+      return;
     }
+    // Si en unos segundos no ha arrancado, se cierra para que el siguiente toque empiece limpio.
+    timers.current.push(
+      window.setTimeout(() => {
+        if (!started && active?.rec === rec) {
+          killActive();
+          onError?.("El dictado no ha arrancado. Vuelve a tocar «Dictar».");
+        }
+      }, 5000),
+    );
   }
 
   function stop() {
-    recRef.current?.stop();
+    const rec = recRef.current;
+    if (!rec) {
+      setListening(false);
+      return;
+    }
+    try {
+      rec.stop(); // deja que llegue el último trozo dictado
+    } catch {
+      /* nada */
+    }
+    // Si onend no llega (pasa en iPhone), se fuerza el cierre.
+    timers.current.push(
+      window.setTimeout(() => {
+        if (active?.rec === rec) killActive();
+      }, 1200),
+    );
   }
 
   return (
