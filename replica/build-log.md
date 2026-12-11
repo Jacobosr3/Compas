@@ -149,3 +149,10 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 - Semana navegable con anillo de progreso por día, categorías como filtro y panel de filtros (estado y momento del día).
 - Tablas `Habits` y `HabitLogs` (migración EF `AddHabits` y `scripts/add_habits_postgres.sql`, aplicado en Supabase).
 - Prueba: `replica/tests/habits-e2e.cjs`.
+
+## 2026-12-11 · Alarmas de hábitos y aviso de las 22:45
+
+- Cada hábito puede tener hasta 5 alarmas (detalle → Alarmas, o al editarlo). Avisan por push si ese día toca y aún no está cumplido.
+- A las 22:45 llega un resumen con los hábitos de construir que quedan sin cumplir.
+- `POST /api/cron/habits` (cabecera `X-Cron-Secret` = `Cron__Secret`), llamado cada minuto por pg_cron + pg_net en Supabase. `ReminderLogs` evita repetir avisos.
+- `scripts/add_habit_reminders_postgres.sql` (aplicado).

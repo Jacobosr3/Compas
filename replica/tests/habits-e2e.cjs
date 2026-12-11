@@ -114,6 +114,45 @@ const B = process.env.BASE_URL || "http://localhost:5173", out = process.argv[2]
   console.log("orden:", names.join(" > "));
   assert.equal(names[1], first, "el primero pasa a segundo");
   await page.screenshot({ path: `${out}/8-tras-deslizar.png` });
+  // alarmas desde el detalle de «Leer»
+  await page.locator(".habit-card", { hasText: "Leer" }).click(); await page.waitForTimeout(400);
+  await page.locator(".habit-bottom-btn", { hasText: "Alarmas" }).click();
+  await page.locator(".habit-alarm-add").click();
+  await page.locator(".habit-alarm input[type=time]").first().fill("08:00");
+  await page.locator(".habit-alarm-add").click();
+  await page.locator(".habit-alarm input[type=time]").nth(1).fill("21:30");
+  await page.screenshot({ path: `${out}/9-alarmas.png` });
+  await page.locator(".habit-panel .btn-primary").click(); await page.waitForTimeout(800);
+  console.log("línea del día:", await page.locator(".habit-detail-day").innerText());
+  await page.locator(".habit-round-btn[aria-label=Volver]").click(); await page.waitForTimeout(600);
+  const w5 = await (await ctx.request.get(`${B}/api/habits/week`)).json();
+  const leer = w5.habits.find(h => h.name === "Leer");
+  assert.deepEqual(leer.reminders, ["08:00", "21:30"]);
+  bad = await ctx.request.put(`${B}/api/habits/${leer.id}`, { data: { name: "Leer", target: 1, reminders: ["25:00"] } }); assert.equal(bad.status(), 400);
+
+  // tarea programada: sin clave no existe; con clave y hora simulada decide los avisos
+  const secret = process.env.CRON_SECRET;
+  if (secret) {
+    const today = d(0);
+    const cron = async (at) => (await (await ctx.request.post(`${B}/api/cron/habits?dry=true&at=${today}T${at}`, { headers: { "X-Cron-Secret": secret } })).json()).sent.filter(x => x.userId === leer.userId || true);
+    assert.equal((await ctx.request.post(`${B}/api/cron/habits?dry=true`)).status(), 404);
+    assert.equal((await ctx.request.post(`${B}/api/cron/habits?dry=true`, { headers: { "X-Cron-Secret": "mala" } })).status(), 404);
+    const mine = r => r.filter(x => x.key.startsWith(`h${leer.id}@`) || x.key === "pending");
+    let r = await cron("08:03"); console.log("08:03 →", JSON.stringify(mine(r).map(x => x.key + " | " + x.title + " | " + x.body)));
+    const myAlarm = mine(r).find(x => x.key === `h${leer.id}@08:00`);
+    assert.ok(myAlarm);
+    const myUser = myAlarm.userId;
+    r = await cron("08:30"); assert.ok(!mine(r).some(x => x.key === `h${leer.id}@08:00`), "fuera de la ventana no avisa");
+    // la base local guarda usuarios de otras pruebas: se mira solo el resumen de este usuario
+    const mineSummary = r => r.find(x => x.key === "pending" && x.userId === myUser);
+    r = await cron("22:46"); const p = mineSummary(r);
+    console.log("22:46 →", p && p.title + " | " + p.body); assert.ok(p && /Leer/.test(p.body), "resumen de la noche con Leer pendiente");
+    // si se cumple, la alarma ya no salta
+    const lr = await ctx.request.put(`${B}/api/habits/${leer.id}/log`, { data: { date: today, count: 1 } }); assert.ok(lr.ok(), "apuntar Leer: " + lr.status() + " " + await lr.text());
+    r = await cron("21:31"); assert.ok(!mine(r).some(x => x.key === `h${leer.id}@21:30`), "cumplido: sin alarma");
+    r = await cron("22:46"); const p2 = mineSummary(r); console.log("22:46 tras cumplir Leer →", p2 && p2.body);
+    assert.ok(p2 && !/Leer/.test(p2.body), "cumplido: no sale en el resumen");
+  } else console.log("(sin CRON_SECRET: se omite la prueba de la tarea programada)");
   const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   console.log("desborde horizontal:", ov, "errores:", errs);
   await page.screenshot({ path: `${out}/6-final.png` });

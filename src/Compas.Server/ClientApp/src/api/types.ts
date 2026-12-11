@@ -786,6 +786,8 @@ export interface HabitDto {
   /** yyyy-MM-dd → contador (solo los días con algo apuntado de la semana pedida). */
   counts: Record<string, number>;
   notes: Record<string, string>;
+  /** Horas de aviso ("HH:mm"). */
+  reminders: string[];
 }
 
 export interface HabitInput {
@@ -799,6 +801,7 @@ export interface HabitInput {
   step?: number;
   timeOfDay?: HabitTime;
   daysMask?: number;
+  reminders?: string[];
 }
 
 export interface HabitDayDto {

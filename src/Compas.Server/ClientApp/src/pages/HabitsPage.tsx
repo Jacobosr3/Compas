@@ -5,7 +5,7 @@ import { FitnessTabs } from "../components/FitnessTabs";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { useApiData } from "../hooks/useApiData";
-import { habitsApi } from "../api";
+import { habitsApi, pushApi } from "../api";
 import type { HabitDto, HabitInput, HabitKind, HabitStatsDto, HabitTime } from "../api/types";
 import { errorText } from "../utils/errors";
 
@@ -619,7 +619,8 @@ function HabitDetail({
   const [count, setCount] = useState(countOf(h, date));
   const [menu, setMenu] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [panel, setPanel] = useState<"memo" | "stats" | null>(null);
+  const [panel, setPanel] = useState<"memo" | "stats" | "alarms" | null>(null);
+  const [alarms, setAlarms] = useState<string[]>(h.reminders);
   const [note, setNote] = useState(h.notes[date] ?? "");
   const [stats, setStats] = useState<HabitStatsDto | null>(null);
   const [saving, setSaving] = useState(false);
@@ -675,6 +676,17 @@ function HabitDetail({
     if (panel === "stats" && !stats) habitsApi.stats(h.id).then(setStats).catch((e) => onError(errorText(e)));
   }, [panel, stats, h.id, onError]);
 
+  async function saveAlarms() {
+    try {
+      await habitsApi.update(h.id, { ...toInput(h), reminders: alarms.filter(Boolean) });
+      onError(null);
+      onSaved();
+      setPanel(null);
+    } catch (err) {
+      onError(errorText(err));
+    }
+  }
+
   async function saveNote() {
     try {
       await habitsApi.log(h.id, date, { note });
@@ -724,6 +736,7 @@ function HabitDetail({
       <div className="habit-detail-day">
         {dayTitle(date, today)}
         {h.kind === "quit" ? " · Dejar" : ""}
+        {h.reminders.length > 0 ? ` · ⏰ ${h.reminders.join(" · ")}` : ""}
         {saving ? " · guardando…" : ""}
       </div>
 
@@ -788,6 +801,16 @@ function HabitDetail({
           <span className="habit-bottom-icon memo">📝</span>
           Memo
         </button>
+        <button
+          className={"habit-bottom-btn" + (panel === "alarms" ? " active" : "")}
+          onClick={() => {
+            setAlarms(h.reminders);
+            setPanel(panel === "alarms" ? null : "alarms");
+          }}
+        >
+          <span className="habit-bottom-icon alarms">⏰</span>
+          Alarmas
+        </button>
         <button className={"habit-bottom-btn" + (panel === "stats" ? " active" : "")} onClick={() => setPanel(panel === "stats" ? null : "stats")}>
           <span className="habit-bottom-icon stats">📊</span>
           Estadística
@@ -810,6 +833,21 @@ function HabitDetail({
               Cancelar
             </button>
             <button className="btn-primary" disabled={future} onClick={() => void saveNote()}>
+              Guardar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {panel === "alarms" && (
+        <div className="habit-panel">
+          <h3>Alarmas</h3>
+          <AlarmEditor times={alarms} onChange={setAlarms} />
+          <div className="modal-actions">
+            <button className="btn-secondary" onClick={() => setPanel(null)}>
+              Cancelar
+            </button>
+            <button className="btn-primary" onClick={() => void saveAlarms()}>
               Guardar
             </button>
           </div>
@@ -878,6 +916,80 @@ function HabitDetail({
   );
 }
 
+// ---------------- alarmas ----------------
+
+function toInput(h: HabitDto): HabitInput {
+  return {
+    name: h.name,
+    emoji: h.emoji,
+    color: h.color,
+    kind: h.kind,
+    category: h.category,
+    target: h.target,
+    unit: h.unit,
+    step: h.step,
+    timeOfDay: h.timeOfDay,
+    daysMask: h.daysMask,
+    reminders: h.reminders,
+  };
+}
+
+const MAX_ALARMS = 5;
+
+/** Lista de horas de aviso, con el estado de las notificaciones de este usuario. */
+function AlarmEditor({ times, onChange }: { times: string[]; onChange: (t: string[]) => void }) {
+  const [push, setPush] = useState<{ configured: boolean; devices: number } | null>(null);
+  useEffect(() => {
+    pushApi.status().then(setPush).catch(() => setPush(null));
+  }, []);
+
+  function add() {
+    const used = new Set(times);
+    // La siguiente hora en punto libre a partir de ahora.
+    let hour = (new Date().getHours() + 1) % 24;
+    let t = `${String(hour).padStart(2, "0")}:00`;
+    for (let i = 0; i < 24 && used.has(t); i++) {
+      hour = (hour + 1) % 24;
+      t = `${String(hour).padStart(2, "0")}:00`;
+    }
+    onChange([...times, t]);
+  }
+
+  return (
+    <div className="habit-alarms">
+      {times.length === 0 && <p className="muted habit-alarm-empty">Sin alarmas.</p>}
+      {times.map((t, i) => (
+        <div className="habit-alarm" key={i}>
+          <span aria-hidden="true">⏰</span>
+          <input
+            type="time"
+            value={t}
+            aria-label={`Alarma ${i + 1}`}
+            onChange={(e) => onChange(times.map((x, j) => (j === i ? e.target.value : x)))}
+          />
+          <button type="button" className="habit-alarm-del" aria-label="Quitar alarma" onClick={() => onChange(times.filter((_, j) => j !== i))}>
+            ✕
+          </button>
+        </div>
+      ))}
+      {times.length < MAX_ALARMS && (
+        <button type="button" className="btn-ghost btn-small habit-alarm-add" onClick={add}>
+          + Añadir alarma
+        </button>
+      )}
+      <p className="muted habit-alarm-hint">
+        Te avisa a esa hora si ese día toca y aún no lo has cumplido. Además, a las 22:45 te avisa de los hábitos que te queden.
+        {push && (!push.configured || push.devices === 0) && (
+          <>
+            {" "}
+            <b>Para recibirlas, activa las notificaciones en Perfil.</b>
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
 // ---------------- formulario: nuevo / editar ----------------
 
 const COLORS = ["#2a9d8f", "#1f2f3a", "#3a3533", "#9a6a22", "#3b2a33", "#36352a", "#2f4a7a", "#7a2f4a", "#4a7a2f", "#6a3fa0"];
@@ -904,6 +1016,7 @@ function HabitForm({
   const [time, setTime] = useState<HabitTime>(habit?.timeOfDay ?? "any");
   const [mask, setMask] = useState(habit?.daysMask ?? 127);
   const [color, setColor] = useState(habit?.color ?? COLORS[0]);
+  const [alarms, setAlarms] = useState<string[]>(habit?.reminders ?? []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -927,6 +1040,7 @@ function HabitForm({
       category: category.trim() || null,
       timeOfDay: time,
       daysMask: mask,
+      reminders: alarms.filter(Boolean),
       color,
     };
     if (!dto.name) return setErr("Ponle un nombre.");
@@ -1039,6 +1153,11 @@ function HabitForm({
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="field">
+          <label>Alarmas</label>
+          <AlarmEditor times={alarms} onChange={setAlarms} />
         </div>
 
         <div className="field">

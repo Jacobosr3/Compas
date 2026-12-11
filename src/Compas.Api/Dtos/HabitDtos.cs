@@ -4,11 +4,11 @@ namespace Compas.Api.Dtos;
 public record HabitDto(
     int Id, string Name, string Emoji, string Color, string Kind, string? Category,
     int Target, string? Unit, int Step, string TimeOfDay, int DaysMask, int SortOrder, string StartDate,
-    int Streak, Dictionary<string, int> Counts, Dictionary<string, string> Notes);
+    int Streak, Dictionary<string, int> Counts, Dictionary<string, string> Notes, List<string> Reminders);
 
 public record HabitInput(
     string Name, string? Emoji, string? Color, string? Kind, string? Category,
-    int Target, string? Unit, int? Step, string? TimeOfDay, int? DaysMask, string? StartDate);
+    int Target, string? Unit, int? Step, string? TimeOfDay, int? DaysMask, string? StartDate, List<string>? Reminders = null);
 
 /// <summary>Resumen de un día de la semana: hábitos que tocaban y cuántos se cumplieron.</summary>
 public record HabitDayDto(string Date, int Total, int Done);

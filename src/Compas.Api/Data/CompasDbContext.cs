@@ -29,6 +29,7 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<TrainingActivity> TrainingActivities => Set<TrainingActivity>();
     public DbSet<Habit> Habits => Set<Habit>();
     public DbSet<HabitLog> HabitLogs => Set<HabitLog>();
+    public DbSet<ReminderLog> ReminderLogs => Set<ReminderLog>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
     public DbSet<BodyMeasurement> BodyMeasurements => Set<BodyMeasurement>();
@@ -65,6 +66,7 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<TrainingActivity>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<Habit>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<HabitLog>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<ReminderLog>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<ApiToken>().HasQueryFilter(x => x.UserId == CurrentUserId);
 
         modelBuilder.Entity<UserProfile>().HasQueryFilter(x => x.UserId == CurrentUserId);
@@ -256,6 +258,7 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
             e.Property(h => h.Category).HasMaxLength(30);
             e.Property(h => h.Unit).HasMaxLength(12);
             e.Property(h => h.TimeOfDay).IsRequired().HasMaxLength(10);
+            e.Property(h => h.Reminders).HasMaxLength(60);
         });
 
         modelBuilder.Entity<HabitLog>(e =>
@@ -264,6 +267,12 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
             e.HasIndex(l => new { l.UserId, l.Date });
             e.Property(l => l.Note).HasMaxLength(500);
             e.HasOne<Habit>().WithMany().HasForeignKey(l => l.HabitId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ReminderLog>(e =>
+        {
+            e.HasIndex(r => new { r.UserId, r.Key, r.Date }).IsUnique();
+            e.Property(r => r.Key).IsRequired().HasMaxLength(40);
         });
 
         modelBuilder.Entity<WorkoutSession>(e =>

@@ -26,6 +26,27 @@ public partial class HabitService
 
     public static DateTime WeekStart(DateTime d) => d.Date.AddDays(-Dow(d));
 
+    /// <summary>Horas de aviso del hábito, ordenadas.</summary>
+    internal static List<string> ReminderTimes(Habit h) =>
+        string.IsNullOrWhiteSpace(h.Reminders) ? [] : h.Reminders.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    private static string? NormalizeReminders(List<string>? times)
+    {
+        if (times is null) return null;
+        var list = new List<string>();
+        foreach (var t in times)
+        {
+            if (string.IsNullOrWhiteSpace(t)) continue;
+            if (!TimeOnly.TryParseExact(t.Trim(), ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+                throw new ArgumentException($"Hora de alarma no válida: «{t}».");
+            var v = time.ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (!list.Contains(v)) list.Add(v);
+        }
+        if (list.Count > 5) throw new ArgumentException("Como mucho 5 alarmas por hábito.");
+        list.Sort(StringComparer.Ordinal);
+        return list.Count == 0 ? null : string.Join(",", list);
+    }
+
     internal static bool Scheduled(Habit h, DateTime d) => d.Date >= h.StartDate.Date && (h.DaysMask & (1 << Dow(d))) != 0;
 
     /// <summary>Construir: llegar al objetivo. Dejar: no pasarse del límite.</summary>
@@ -79,7 +100,8 @@ public partial class HabitService
             for (var d = start; d <= end; d = d.AddDays(1))
                 if (counts.TryGetValue(d, out var c) && c != 0) week[D(d)] = c;
             return new HabitDto(h.Id, h.Name, h.Emoji, h.Color, h.Kind, h.Category, h.Target, h.Unit, h.Step, h.TimeOfDay,
-                h.DaysMask, h.SortOrder, D(h.StartDate), Streak(h, counts, today), week, notes.GetValueOrDefault(h.Id) ?? []);
+                h.DaysMask, h.SortOrder, D(h.StartDate), Streak(h, counts, today), week, notes.GetValueOrDefault(h.Id) ?? [],
+                ReminderTimes(h));
         }).ToList();
 
         var days = new List<HabitDayDto>();
@@ -121,6 +143,7 @@ public partial class HabitService
             if (sd > DateTime.Today) throw new ArgumentException("La fecha de inicio no puede ser futura.");
             h.StartDate = sd;
         }
+        h.Reminders = i.Reminders is null ? h.Reminders : NormalizeReminders(i.Reminders);
         h.Name = name; h.Kind = kind; h.Target = i.Target; h.Step = step; h.TimeOfDay = time; h.DaysMask = mask;
         h.Color = color.ToLowerInvariant(); h.Emoji = emoji; h.Category = cat; h.Unit = unit;
         return h;
