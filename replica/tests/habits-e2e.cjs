@@ -153,6 +153,25 @@ const B = process.env.BASE_URL || "http://localhost:5173", out = process.argv[2]
     r = await cron("22:46"); const p2 = mineSummary(r); console.log("22:46 tras cumplir Leer →", p2 && p2.body);
     assert.ok(p2 && !/Leer/.test(p2.body), "cumplido: no sale en el resumen");
   } else console.log("(sin CRON_SECRET: se omite la prueba de la tarea programada)");
+  // unidades: al poner «ml» el paso pasa a 250 y el detalle permite apuntar en ml
+  await page.locator(".habit-add-btn").click(); await page.waitForTimeout(300);
+  await page.locator(".habit-form-name input").last().fill("Agua con gas");
+  const unitInput = page.locator(".habit-form .field", { hasText: "Unidad" }).locator("input");
+  await unitInput.fill("ml");
+  assert.equal(await page.locator(".habit-form .field", { hasText: "Suma cada vez" }).locator("input").inputValue(), "250");
+  await page.locator(".habit-form .field", { hasText: "Objetivo al día" }).locator("input").fill("1000");
+  await page.locator(".habit-form .btn-primary").click(); await page.waitForTimeout(900);
+  await page.locator(".habit-card", { hasText: "Agua con gas" }).click(); await page.waitForTimeout(400);
+  console.log("chips:", (await page.locator(".habit-amount-chip").allInnerTexts()).join(" "));
+  await page.locator(".habit-amount-chip", { hasText: "+330 ml" }).click();
+  await page.locator(".habit-amount-custom input").fill("120");
+  await page.locator(".habit-amount-btn[aria-label='Añadir esa cantidad']").click();
+  await page.locator(".habit-amount-custom input").fill("50");
+  await page.locator(".habit-amount-btn[aria-label='Quitar esa cantidad']").click();
+  assert.equal(await page.locator(".habit-big-count").innerText(), "400");
+  await page.screenshot({ path: `${out}/10-unidades.png` });
+  await page.locator(".habit-round-btn[aria-label=Volver]").click(); await page.waitForTimeout(900);
+  assert.match(await page.locator(".habit-card", { hasText: "Agua con gas" }).innerText(), /400\/1000 ml/);
   const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   console.log("desborde horizontal:", ov, "errores:", errs);
   await page.screenshot({ path: `${out}/6-final.png` });

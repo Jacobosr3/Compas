@@ -918,3 +918,70 @@ body:has(.habit-detail) .modal-overlay {
   color: inherit;
   font: inherit;
 }
+
+/* ---- cantidades en la unidad del hábito (ml, min, páginas…) ---- */
+.habit-amounts {
+  display: grid;
+  gap: 10px;
+  margin: 10px auto 0;
+  width: 100%;
+  max-width: 420px;
+}
+.habit-amount-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.habit-amount-chip {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 0;
+  background: color-mix(in srgb, var(--hc) 30%, #16171c);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.habit-amount-chip:active {
+  transform: scale(0.96);
+}
+.habit-amount-custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.habit-amount-custom input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-inputs, 18px);
+  border: 1px solid var(--color-hairline, rgba(255, 255, 255, 0.12));
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.habit-amount-unit {
+  color: var(--muted, #9b9ca6);
+  font-size: 15px;
+}
+.habit-amount-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  border: 0;
+  background: color-mix(in srgb, var(--hc) 70%, #4fffd8);
+  color: #fff;
+  font-size: 22px;
+  cursor: pointer;
+}
+.habit-amount-btn.minus {
+  background: rgba(255, 255, 255, 0.08);
+}
+.habit-amount-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

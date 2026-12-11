@@ -78,6 +78,50 @@ function fmt(n: number): string {
   return n.toLocaleString("es-ES");
 }
 
+// ---------------- unidades ----------------
+
+function normUnit(u: string | null | undefined): string {
+  return (u ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\.$/, "");
+}
+
+/** Cantidades rápidas para apuntar según la unidad (ml → 100, 250, 330, 500…). */
+function unitPresets(unit: string | null, step: number): number[] {
+  const u = normUnit(unit);
+  const table: [RegExp, number[]][] = [
+    [/^(ml|mililitros?)$/, [100, 250, 330, 500]],
+    [/^(cl|centilitros?)$/, [10, 25, 33, 50]],
+    [/^(l|litros?)$/, [1, 2]],
+    [/^(g|gr|gramos?)$/, [10, 25, 50, 100]],
+    [/^(kcal|calorias)$/, [100, 250, 500]],
+    [/^(min|mins|minutos?)$/, [5, 10, 15, 30]],
+    [/^(h|horas?)$/, [1, 2]],
+    [/^(pag|pags|paginas?)$/, [5, 10, 20, 50]],
+    [/^(km|kilometros?)$/, [1, 2, 5]],
+    [/^(pasos?)$/, [1000, 2000, 5000]],
+  ];
+  const found = table.find(([rx]) => rx.test(u))?.[1];
+  const base = found ?? [step, step * 2, step * 5];
+  return [...new Set(base.filter((n) => n > 0))];
+}
+
+/** Lo que suma cada toque por defecto para una unidad (ml → 250). */
+function defaultStep(unit: string): number {
+  const u = normUnit(unit);
+  if (/^(ml|mililitros?)$/.test(u)) return 250;
+  if (/^(cl|centilitros?)$/.test(u)) return 25;
+  if (/^(g|gr|gramos?)$/.test(u)) return 25;
+  if (/^(kcal|calorias)$/.test(u)) return 100;
+  if (/^(min|mins|minutos?)$/.test(u)) return 10;
+  if (/^(pag|pags|paginas?)$/.test(u)) return 10;
+  if (/^(pasos?)$/.test(u)) return 1000;
+  return 1;
+}
+
 // ---------------- filtros ----------------
 
 type StatusFilter = "all" | "pending" | "done";
@@ -650,6 +694,14 @@ function HabitDetail({
     }
   }, [h.id, date, onError, onSaved]);
 
+  const [custom, setCustom] = useState("");
+  function addCustom(sign: 1 | -1) {
+    const n = Math.round(Number(custom.replace(",", ".")));
+    if (!Number.isFinite(n) || n <= 0) return;
+    set(count + sign * n);
+    setCustom("");
+  }
+
   function set(value: number) {
     if (future) return;
     const v = Math.max(0, value);
@@ -774,6 +826,42 @@ function HabitDetail({
                 : `Te faltan ${fmt(h.target - count)}${h.unit ? ` ${h.unit}` : ""}`}
         </p>
       </div>
+
+      {h.unit && !future && (
+        <div className="habit-amounts">
+          <div className="habit-amount-chips">
+            {unitPresets(h.unit, h.step).map((n) => (
+              <button key={n} className="habit-amount-chip" onClick={() => set(count + n)}>
+                +{fmt(n)} {h.unit}
+              </button>
+            ))}
+          </div>
+          <form
+            className="habit-amount-custom"
+            onSubmit={(e) => {
+              e.preventDefault();
+              addCustom(1);
+            }}
+          >
+            <input
+              type="number"
+              inputMode="decimal"
+              min={1}
+              placeholder="Otra cantidad"
+              aria-label={`Cantidad en ${h.unit}`}
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+            />
+            <span className="habit-amount-unit">{h.unit}</span>
+            <button type="button" className="habit-amount-btn minus" aria-label="Quitar esa cantidad" disabled={!custom || count === 0} onClick={() => addCustom(-1)}>
+              −
+            </button>
+            <button type="submit" className="habit-amount-btn" aria-label="Añadir esa cantidad" disabled={!custom}>
+              +
+            </button>
+          </form>
+        </div>
+      )}
 
       <div className="habit-detail-actions">
         <button className="habit-action-icon" aria-label="Poner a cero" title="Poner a cero" disabled={future || count === 0} onClick={() => set(0)}>
@@ -1012,6 +1100,8 @@ function HabitForm({
   const [target, setTarget] = useState(String(habit?.target ?? 1));
   const [unit, setUnit] = useState(habit?.unit ?? "");
   const [step, setStep] = useState(String(habit?.step ?? 1));
+  // Mientras no toques «Suma cada vez», se ajusta a la unidad (ml → 250, min → 10…).
+  const [stepTouched, setStepTouched] = useState(!!habit);
   const [category, setCategory] = useState(habit?.category ?? "");
   const [time, setTime] = useState<HabitTime>(habit?.timeOfDay ?? "any");
   const [mask, setMask] = useState(habit?.daysMask ?? 127);
@@ -1102,11 +1192,22 @@ function HabitForm({
           </div>
           <div className="field">
             <label>Unidad (opcional)</label>
-            <input value={unit} maxLength={12} placeholder="ml, páginas, min…" onChange={(e) => setUnit(e.target.value)} />
+            <input
+              value={unit}
+              maxLength={12}
+              placeholder="ml, páginas, min…"
+              onChange={(e) => {
+                setUnit(e.target.value);
+                if (!stepTouched) setStep(String(defaultStep(e.target.value)));
+              }}
+            />
           </div>
           <div className="field">
             <label>Suma cada vez</label>
-            <input type="number" inputMode="numeric" min={1} value={step} onChange={(e) => setStep(e.target.value)} />
+            <input type="number" inputMode="numeric" min={1} value={step} onChange={(e) => {
+                setStep(e.target.value);
+                setStepTouched(true);
+              }} />
           </div>
           <div className="field">
             <label>Categoría</label>
