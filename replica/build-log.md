@@ -142,3 +142,10 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 - Sus kcal se suman al objetivo de comidas de ese día (a hidratos) al momento: /api/meals/targets?date=, resumen con activityCalories, targetCalories por día y averageTargetCalories.
 - MCP: list_activities; la progresión semanal de Hevy los usa para la fatiga.
 - Tabla TrainingActivities (migración EF + scripts/add_training_activities_postgres.sql, aplicada en Supabase).
+
+## 2026-12-11 · Fitness → Hábitos
+
+- Pestaña nueva «Hábitos» en Fitness: hábitos para construir o dejar, con contador por día, racha, nota del día y estadística.
+- Semana navegable con anillo de progreso por día, categorías como filtro y panel de filtros (estado y momento del día).
+- Tablas `Habits` y `HabitLogs` (migración EF `AddHabits` y `scripts/add_habits_postgres.sql`, aplicado en Supabase).
+- Prueba: `replica/tests/habits-e2e.cjs`.

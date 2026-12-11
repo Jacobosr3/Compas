@@ -761,3 +761,64 @@ export interface TrainingActivityInput {
   calories?: number | null;
   notes?: string | null;
 }
+
+// ---------------- Hábitos ----------------
+export type HabitKind = "build" | "quit";
+export type HabitTime = "any" | "morning" | "afternoon" | "night";
+
+export interface HabitDto {
+  id: number;
+  name: string;
+  emoji: string;
+  color: string;
+  kind: HabitKind;
+  category: string | null;
+  /** Objetivo diario (construir) o máximo permitido (dejar). */
+  target: number;
+  unit: string | null;
+  step: number;
+  timeOfDay: HabitTime;
+  /** Bit 0 = lunes … bit 6 = domingo. */
+  daysMask: number;
+  sortOrder: number;
+  startDate: string;
+  streak: number;
+  /** yyyy-MM-dd → contador (solo los días con algo apuntado de la semana pedida). */
+  counts: Record<string, number>;
+  notes: Record<string, string>;
+}
+
+export interface HabitInput {
+  name: string;
+  emoji?: string;
+  color?: string;
+  kind?: HabitKind;
+  category?: string | null;
+  target: number;
+  unit?: string | null;
+  step?: number;
+  timeOfDay?: HabitTime;
+  daysMask?: number;
+}
+
+export interface HabitDayDto {
+  date: string;
+  total: number;
+  done: number;
+}
+
+export interface HabitWeekDto {
+  start: string;
+  today: string;
+  days: HabitDayDto[];
+  habits: HabitDto[];
+}
+
+export interface HabitStatsDto {
+  currentStreak: number;
+  bestStreak: number;
+  daysDone: number;
+  daysScheduled30: number;
+  daysDone30: number;
+  last35: { date: string; count: number; scheduled: boolean; done: boolean }[];
+}

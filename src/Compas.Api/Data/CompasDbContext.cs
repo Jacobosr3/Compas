@@ -27,6 +27,8 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<WorkoutSession> WorkoutSessions => Set<WorkoutSession>();
     public DbSet<TrainingActivity> TrainingActivities => Set<TrainingActivity>();
+    public DbSet<Habit> Habits => Set<Habit>();
+    public DbSet<HabitLog> HabitLogs => Set<HabitLog>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
     public DbSet<BodyMeasurement> BodyMeasurements => Set<BodyMeasurement>();
@@ -61,6 +63,8 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
 
         modelBuilder.Entity<WorkoutSession>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<TrainingActivity>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<Habit>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<HabitLog>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<ApiToken>().HasQueryFilter(x => x.UserId == CurrentUserId);
 
         modelBuilder.Entity<UserProfile>().HasQueryFilter(x => x.UserId == CurrentUserId);
@@ -240,6 +244,26 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
             e.Property(a => a.Intensity).IsRequired().HasMaxLength(20);
             e.Property(a => a.BodyFocus).HasMaxLength(20);
             e.Property(a => a.Notes).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<Habit>(e =>
+        {
+            e.HasIndex(h => new { h.UserId, h.SortOrder });
+            e.Property(h => h.Name).IsRequired().HasMaxLength(60);
+            e.Property(h => h.Emoji).IsRequired().HasMaxLength(16);
+            e.Property(h => h.Color).IsRequired().HasMaxLength(9);
+            e.Property(h => h.Kind).IsRequired().HasMaxLength(10);
+            e.Property(h => h.Category).HasMaxLength(30);
+            e.Property(h => h.Unit).HasMaxLength(12);
+            e.Property(h => h.TimeOfDay).IsRequired().HasMaxLength(10);
+        });
+
+        modelBuilder.Entity<HabitLog>(e =>
+        {
+            e.HasIndex(l => new { l.HabitId, l.Date }).IsUnique();
+            e.HasIndex(l => new { l.UserId, l.Date });
+            e.Property(l => l.Note).HasMaxLength(500);
+            e.HasOne<Habit>().WithMany().HasForeignKey(l => l.HabitId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<WorkoutSession>(e =>

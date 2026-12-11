@@ -1,5 +1,8 @@
 import { api } from "./client";
 import type {
+  HabitInput,
+  HabitStatsDto,
+  HabitWeekDto,
   ProjectDto,
   CreateProjectDto,
   UpdateProjectDto,
@@ -303,4 +306,14 @@ export const activitiesApi = {
   create: (dto: TrainingActivityInput) => api.post<TrainingActivityDto>("/api/activities", dto),
   update: (id: number, dto: TrainingActivityInput) => api.put<TrainingActivityDto>(`/api/activities/${id}`, dto),
   remove: (id: number) => api.delete<void>(`/api/activities/${id}`),
+};
+
+export const habitsApi = {
+  week: (date?: string) => api.get<HabitWeekDto>(`/api/habits/week${date ? `?date=${date}` : ""}`),
+  create: (dto: HabitInput) => api.post<{ id: number }>("/api/habits", dto),
+  update: (id: number, dto: HabitInput) => api.put<void>(`/api/habits/${id}`, dto),
+  remove: (id: number) => api.delete<void>(`/api/habits/${id}`),
+  log: (id: number, date: string, data: { count?: number; note?: string }) =>
+    api.put<void>(`/api/habits/${id}/log`, { date, ...data }),
+  stats: (id: number) => api.get<HabitStatsDto>(`/api/habits/${id}/stats`),
 };

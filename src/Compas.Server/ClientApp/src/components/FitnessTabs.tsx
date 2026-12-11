@@ -1,9 +1,10 @@
 import { NavLink } from "react-router-dom";
 
-/** Pestañas de la sección Fitness: comidas y entrenamientos. */
+/** Pestañas de la sección Fitness: comidas, entrenamientos y hábitos. */
 const tabs = [
   { to: "/comidas", label: "Comidas" },
   { to: "/entrenamientos", label: "Entrenamientos" },
+  { to: "/habitos", label: "Hábitos" },
 ];
 
 export function FitnessTabs() {
