@@ -350,7 +350,7 @@ export function HabitsPage() {
               </li>
             ))}
           </ul>
-          {visible.length > 0 && editable && <p className="habit-swipe-hint">Desliza una tarjeta hacia la derecha para apuntar la cantidad.</p>}
+          {visible.length > 0 && editable && <p className="habit-swipe-hint">Desliza una tarjeta a la derecha para sumar y a la izquierda para quitar.</p>}
         </>
       )}
 
@@ -478,12 +478,17 @@ function HabitCard({
     const dx = e.clientX - g.x;
     const dy = e.clientY - g.y;
     if (!g.active) {
-      // Empieza solo con un gesto claramente horizontal hacia la derecha; si es vertical, se deja hacer scroll.
+      // Empieza con un gesto claramente horizontal: a la derecha suma, a la izquierda quita. Si es vertical, se deja hacer scroll.
       if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
         gesture.current = null;
         return;
       }
-      if (dx < 12 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+      // Hacia la izquierda con el contador a cero no hay nada que quitar.
+      if (dx < 0 && count === 0) {
+        gesture.current = null;
+        return;
+      }
       g.active = true;
       e.currentTarget.setPointerCapture(e.pointerId);
     }

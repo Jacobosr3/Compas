@@ -81,7 +81,7 @@ const B = process.env.BASE_URL || "http://localhost:5173", out = process.argv[2]
   // deslizar a la derecha sobre «Leer» (objetivo 1) lo marca; sobre «Beber agua» hasta la mitad ≈ 1250 ml
   const swipe = async (name, frac) => {
     const box = await page.locator(".habit-card", { hasText: name }).boundingBox();
-    const y = box.y + box.height / 2, x0 = box.x + 20;
+    const y = box.y + box.height / 2, x0 = frac < 0 ? box.x + box.width - 20 : box.x + 20;
     await page.mouse.move(x0, y); await page.mouse.down();
     for (let i = 1; i <= 12; i++) await page.mouse.move(x0 + (box.width * frac * i) / 12, y);
     await page.mouse.up(); await page.waitForTimeout(900);
@@ -95,6 +95,15 @@ const B = process.env.BASE_URL || "http://localhost:5173", out = process.argv[2]
   const w3 = await (await ctx.request.get(`${B}/api/habits/week`)).json();
   const aguaHoy = Object.values(w3.habits.find(h => h.name === "Beber agua").counts)[0];
   assert.ok(aguaHoy > 500 && aguaHoy % 250 === 0, "agua debe subir en pasos de 250: " + aguaHoy);
+  // a la izquierda quita: «Leer» vuelve a 0 y «Beber agua» baja
+  await swipe("Leer", -0.95);
+  assert.match(await page.locator(".habit-card", { hasText: "Leer" }).innerText(), /0\/1/);
+  await swipe("Beber agua", -0.2);
+  const w4 = await (await ctx.request.get(`${B}/api/habits/week`)).json();
+  const aguaBaja = Object.values(w4.habits.find(h => h.name === "Beber agua").counts)[0] ?? 0;
+  console.log("agua tras deslizar a la izquierda:", aguaBaja);
+  assert.ok(aguaBaja < aguaHoy && aguaBaja % 250 === 0, "agua debe bajar en pasos de 250");
+  assert.equal(await page.locator(".habit-detail").count(), 0, "deslizar a la izquierda no debe abrir el detalle");
   // organizar: bajar el primero
   await page.locator(".habit-order-btn").click(); await page.waitForTimeout(300);
   const first = await page.locator(".habit-order-row .habit-card-name").first().innerText();
