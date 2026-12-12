@@ -61,6 +61,9 @@ import type {
   FinanceAffordInput,
   FinanceAffordResultDto,
   FinanceShareItemDto,
+  GoalInput,
+  GoalPeriod,
+  GoalPeriodDto,
 } from "./types";
 
 export const authApi = {
@@ -317,4 +320,12 @@ export const habitsApi = {
   log: (id: number, date: string, data: { count?: number; note?: string }) =>
     api.put<void>(`/api/habits/${id}/log`, { date, ...data }),
   stats: (id: number) => api.get<HabitStatsDto>(`/api/habits/${id}/stats`),
+};
+
+export const goalsApi = {
+  get: (period: GoalPeriod, date?: string) => api.get<GoalPeriodDto>(`/api/goals?period=${period}${date ? `&date=${date}` : ""}`),
+  create: (dto: GoalInput) => api.post<{ id: number }>("/api/goals", dto),
+  update: (id: number, dto: GoalInput) => api.put<void>(`/api/goals/${id}`, dto),
+  remove: (id: number) => api.delete<void>(`/api/goals/${id}`),
+  setValue: (id: number, date: string, value: number) => api.put<void>(`/api/goals/${id}/value`, { date, value }),
 };

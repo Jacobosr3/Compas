@@ -825,3 +825,46 @@ export interface HabitStatsDto {
   daysDone30: number;
   last35: { date: string; count: number; scheduled: boolean; done: boolean }[];
 }
+
+export type GoalPeriod = "week" | "month" | "year";
+
+/** Objetivo en un periodo. Con hábito: value = días cumplidos, target = días necesarios, planned = días que tocaba. */
+export interface GoalDto {
+  id: number;
+  title: string;
+  emoji: string;
+  period: GoalPeriod;
+  recurring: boolean;
+  startPeriod: string;
+  habitId: number | null;
+  habitName: string | null;
+  habitEmoji: string | null;
+  habitColor: string | null;
+  thresholdPct: number;
+  target: number;
+  unit: string | null;
+  value: number;
+  planned: number;
+  done: boolean;
+  failed: boolean;
+}
+
+export interface GoalPeriodDto {
+  period: GoalPeriod;
+  start: string;
+  end: string;
+  today: string;
+  goals: GoalDto[];
+}
+
+export interface GoalInput {
+  title: string;
+  emoji?: string;
+  period: GoalPeriod;
+  recurring: boolean;
+  startDate?: string;
+  habitId?: number | null;
+  thresholdPct?: number;
+  target?: number;
+  unit?: string | null;
+}

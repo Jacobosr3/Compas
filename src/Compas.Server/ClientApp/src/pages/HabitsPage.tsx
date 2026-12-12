@@ -5,7 +5,8 @@ import { FitnessTabs } from "../components/FitnessTabs";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { useApiData } from "../hooks/useApiData";
-import { habitsApi, pushApi } from "../api";
+import { goalsApi, habitsApi, pushApi } from "../api";
+import { Link } from "react-router-dom";
 import type { HabitDto, HabitInput, HabitKind, HabitStatsDto, HabitTime } from "../api/types";
 import { errorText } from "../utils/errors";
 
@@ -157,6 +158,7 @@ function loadFilters(): { status: StatusFilter; time: TimeFilter } {
 export function HabitsPage() {
   const [anchor, setAnchor] = useState<string | null>(null);
   const week = useApiData(() => habitsApi.week(anchor ?? undefined), [anchor]);
+  const goalsWeek = useApiData(() => goalsApi.get("week"), [week.data]);
   const today = week.data?.today ?? ymd(new Date());
   const [selected, setSelected] = useState<string | null>(null);
   const [category, setCategory] = useState<string | null>(null);
@@ -324,6 +326,21 @@ export function HabitsPage() {
         </div>
       )}
 
+      <Link to="/objetivos" className="goals-link">
+        <span className="goals-link-icon">🎯</span>
+        <span className="goals-link-text">
+          <b>Objetivos</b>
+          <span>
+            {goalsWeek.data && goalsWeek.data.goals.length > 0
+              ? `Esta semana: ${goalsWeek.data.goals.filter((g) => g.done).length} de ${goalsWeek.data.goals.length} cumplidos`
+              : "Semanales, mensuales y anuales"}
+          </span>
+        </span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      </Link>
+
       {categories.length > 0 && (
         <div className="habit-cats">
           <button className={"habit-chip" + (!activeCategory ? " active" : "")} onClick={() => setCategory(null)}>
@@ -436,7 +453,7 @@ export function HabitsPage() {
 
 // ---------------- anillo de progreso ----------------
 
-function Ring({ pct, size, stroke, color }: { pct: number; size: number; stroke: number; color: string }) {
+export function Ring({ pct, size, stroke, color }: { pct: number; size: number; stroke: number; color: string }) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const p = Math.max(0, Math.min(1, pct));

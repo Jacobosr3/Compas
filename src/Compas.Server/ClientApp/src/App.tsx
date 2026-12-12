@@ -11,6 +11,7 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { MealsPage } from "./pages/MealsPage";
 import { TrainingPage } from "./pages/TrainingPage";
 import { HabitsPage } from "./pages/HabitsPage";
+import { GoalsPage } from "./pages/GoalsPage";
 import { FinancePage } from "./pages/finance/FinancePage";
 
 export default function App() {
@@ -59,6 +60,7 @@ function AuthGate() {
           <Route path="/comidas" element={<MealsPage />} />
           <Route path="/entrenamientos" element={<TrainingPage />} />
           <Route path="/habitos" element={<HabitsPage />} />
+          <Route path="/objetivos" element={<GoalsPage />} />
           <Route path="/habits" element={<Navigate to="/habitos" replace />} />
           <Route path="/fitness" element={<Navigate to="/comidas" replace />} />
           <Route path="/finanzas" element={<FinancePage />} />

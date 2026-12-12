@@ -29,6 +29,8 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<TrainingActivity> TrainingActivities => Set<TrainingActivity>();
     public DbSet<Habit> Habits => Set<Habit>();
     public DbSet<HabitLog> HabitLogs => Set<HabitLog>();
+    public DbSet<Goal> Goals => Set<Goal>();
+    public DbSet<GoalEntry> GoalEntries => Set<GoalEntry>();
     public DbSet<ReminderLog> ReminderLogs => Set<ReminderLog>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
@@ -66,6 +68,8 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<TrainingActivity>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<Habit>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<HabitLog>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<Goal>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<GoalEntry>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<ReminderLog>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<ApiToken>().HasQueryFilter(x => x.UserId == CurrentUserId);
 
@@ -267,6 +271,22 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
             e.HasIndex(l => new { l.UserId, l.Date });
             e.Property(l => l.Note).HasMaxLength(500);
             e.HasOne<Habit>().WithMany().HasForeignKey(l => l.HabitId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Goal>(e =>
+        {
+            e.HasIndex(g => new { g.UserId, g.Period, g.StartPeriod });
+            e.Property(g => g.Title).IsRequired().HasMaxLength(80);
+            e.Property(g => g.Emoji).IsRequired().HasMaxLength(16);
+            e.Property(g => g.Period).IsRequired().HasMaxLength(10);
+            e.Property(g => g.Unit).HasMaxLength(12);
+            e.HasOne<Habit>().WithMany().HasForeignKey(g => g.HabitId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<GoalEntry>(e =>
+        {
+            e.HasIndex(x => new { x.GoalId, x.PeriodStart }).IsUnique();
+            e.HasOne<Goal>().WithMany().HasForeignKey(x => x.GoalId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ReminderLog>(e =>
