@@ -95,14 +95,6 @@ const PLANNER_INFO = (
           Crea el plan de hoy desde cero, empezando a las 08:00 y sin límite de tiempo para tareas: reparte
           todas las que caben hasta medianoche.
         </dd>
-        <dt>Plan semanal</dt>
-        <dd>
-          Reparte las tareas pendientes desde ahora hasta el domingo, día a día y sin límite de tiempo, con el
-          orden de vencimiento, prioridad y duración. Una tarea con fecha de vencimiento se coloca dos días
-          antes si hay hueco; si vence en menos de dos días, lo antes posible. Las tareas sin fecha rellenan
-          los huecos. Cada día empieza a las 08:00 y respeta los eventos de la agenda. Lo que no entre esta
-          semana (o venza más adelante) se queda pendiente. El resultado se ve día a día en «Tu semana».
-        </dd>
         <dt>Planificar desde ahora</dt>
         <dd>
           Pregunta cuánto tiempo quieres dedicar a tareas y reparte las pendientes desde la hora actual, sin
@@ -111,7 +103,7 @@ const PLANNER_INFO = (
         </dd>
       </dl>
       <p>
-        Cada vez que usas «Plan del día», «Plan semanal» o «Planificar desde ahora» se crea un plan nuevo, y lo que cambia de hueco respecto al
+        Cada vez que usas «Plan del día» o «Planificar desde ahora» se crea un plan nuevo, y lo que cambia de hueco respecto al
         anterior se marca como «Reordenado».
       </p>
     </section>
@@ -190,13 +182,6 @@ export function TodayPage() {
     changeTime({ hours: "", minutes: "" });
     changeProjects([]);
     runAction(() => plannerApi.generate(), reloadAll);
-  }
-
-  /** Programa lo que queda de la semana (hasta el domingo), sin límite de tiempo y con todos los proyectos. */
-  function planWeek() {
-    changeTime({ hours: "", minutes: "" });
-    changeProjects([]);
-    runAction(() => plannerApi.week(), reloadAll);
   }
 
   /** Marca como completada una tarea del plan. */
@@ -303,7 +288,6 @@ export function TodayPage() {
             pendingMinutes={(inbox.data ?? []).reduce((sum, t) => sum + totalMinutes(t), 0)}
             onGenerate={generatePlan}
             onReplan={() => setReplanning(true)}
-            onWeek={planWeek}
             onClear={() => setClearing(true)}
           />
 
@@ -521,7 +505,6 @@ function NowCard({
   pendingMinutes,
   onGenerate,
   onReplan,
-  onWeek,
   onClear,
 }: {
   entries: PlanEntryDto[];
@@ -531,7 +514,6 @@ function NowCard({
   pendingMinutes: number;
   onGenerate: () => void;
   onReplan: () => void;
-  onWeek: () => void;
   onClear: () => void;
 }) {
   if (loading) {
@@ -603,7 +585,7 @@ function NowCard({
               </span>
             )}
           </div>
-          <PlanActions divider primaryGenerate={!planned} onGenerate={onGenerate} onReplan={onReplan} onWeek={onWeek} onClear={onClear} />
+          <PlanActions divider primaryGenerate={!planned} onGenerate={onGenerate} onReplan={onReplan} onClear={onClear} />
         </div>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
           <div style={{ position: "relative", width: 96, height: 96 }}>
@@ -645,23 +627,18 @@ function PlanActions({
   divider = false,
   onGenerate,
   onReplan,
-  onWeek,
   onClear,
 }: {
   primaryGenerate?: boolean;
   divider?: boolean;
   onGenerate: () => void;
   onReplan: () => void;
-  onWeek: () => void;
   onClear: () => void;
 }) {
   return (
     <div className={"plan-actions" + (divider ? " with-divider" : "")}>
       <button className={primaryGenerate ? "btn-primary" : "btn-secondary"} onClick={onGenerate}>
         Plan del día
-      </button>
-      <button className="btn-secondary" onClick={onWeek} title="Reparte las tareas pendientes hasta el domingo">
-        Plan semanal
       </button>
       <button className="btn-secondary" onClick={onReplan}>
         Planificar desde ahora
