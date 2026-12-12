@@ -166,3 +166,10 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 
 - En iPhone stop() no siempre lanza onend y la sesión se quedaba abierta: el botón seguía en «Escuchando» y no volvía a dictar hasta cerrar la app.
 - Ahora hay una sola sesión viva a la vez; parar fuerza abort() si onend no llega en 1,2 s; si no arranca en 5 s se cierra; al pasar a segundo plano se suelta el micrófono.
+
+## 2026-12-12 · Objetivos semanales, mensuales y anuales
+
+- Nueva vista /objetivos, con acceso desde Hábitos (tarjeta «🎯 Objetivos» con el resumen de la semana).
+- Con hábito: se cumple si el hábito se cumple el X % de los días que toca en el periodo; marca No cumplido en cuanto ya no da tiempo.
+- Por su cuenta: meta numérica con unidad (− / +) o casilla hecho / no hecho. Opción de repetir cada periodo.
+- Tablas Goals y GoalEntries (scripts/add_goals_postgres.sql), aplicadas en Supabase antes de publicar.
