@@ -1,4 +1,5 @@
 /** Notificaciones push en el navegador: registro del service worker y suscripción del dispositivo. */
+import { pushApi } from "../api";
 
 export type PushSupport = "supported" | "ios-needs-install" | "unsupported";
 
@@ -61,4 +62,31 @@ export function deviceLabel(): string {
     : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Navegador";
   const browser = /Edg\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "";
   return isStandalone() ? `${device} · app` : browser ? `${device} · ${browser}` : device;
+}
+
+let lastSync = 0;
+
+/**
+ * Si este dispositivo ya tiene permiso de notificaciones, vuelve a mandar su suscripción al servidor (y la crea de
+ * nuevo si el navegador la ha perdido). No pide permiso ni muestra nada; como mucho una vez cada 10 minutos.
+ */
+export async function syncPushSubscription() {
+  try {
+    if (pushSupport() !== "supported" || Notification.permission !== "granted") return;
+    if (Date.now() - lastSync < 10 * 60 * 1000) return;
+    lastSync = Date.now();
+    const reg = await registration();
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const status = await pushApi.status();
+      if (!status.configured || !status.publicKey) return;
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyToBytes(status.publicKey) });
+    }
+    const json = sub.toJSON();
+    if (json.endpoint && json.keys) {
+      await pushApi.subscribe({ endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth }, label: deviceLabel() });
+    }
+  } catch {
+    /* sin conexión o sin permiso: se intenta la próxima vez */
+  }
 }

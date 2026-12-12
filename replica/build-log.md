@@ -178,3 +178,8 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 
 - En «Añadir comida», selector «Que lo calcule Claude» / «Lo pongo yo». A mano: alimentos con cantidad, kcal y macros; si faltan las kcal se calculan con 4/4/9.
 - POST /api/meals acepta items: la comida se guarda ya confirmada y no pasa por el análisis de Claude.
+
+## 2026-12-12 · Notificaciones: renovar la suscripción al abrir la app
+
+- La automatización de comidas envía bien (Apple acepta, «enviada a 1 dispositivo») pero el iPhone no la muestra: probable suscripción caducada en el móvil.
+- Al abrir la app o volver a primer plano (máx. cada 10 min), si hay permiso, se reenvía la suscripción al servidor y se recrea si el navegador la perdió.

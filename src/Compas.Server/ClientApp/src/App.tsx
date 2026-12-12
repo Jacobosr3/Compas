@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./components/AuthProvider";
 import { useAuth } from "./hooks/useAuth";
+import { syncPushSubscription } from "./utils/push";
 import { LoginPage } from "./pages/LoginPage";
 import { Sidebar } from "./components/Sidebar";
 import { TodayPage } from "./pages/TodayPage";
@@ -25,6 +27,17 @@ export default function App() {
 /** Sin sesión solo se ve el inicio de sesión; con sesión, la aplicación. */
 function AuthGate() {
   const auth = useAuth();
+  const signedIn = auth.state !== "loading" && auth.state !== "error" && auth.state !== "anonymous";
+
+  // Cada vez que se abre la app (o vuelve a primer plano) se renueva la suscripción a notificaciones de este
+  // dispositivo: el iPhone puede cambiarla por su cuenta y, si el servidor sigue con la vieja, los avisos no llegan.
+  useEffect(() => {
+    if (!signedIn) return;
+    syncPushSubscription();
+    const onVisible = () => document.visibilityState === "visible" && syncPushSubscription();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [signedIn]);
 
   if (auth.state === "loading") return <div className="auth-splash">Cargando…</div>;
 
