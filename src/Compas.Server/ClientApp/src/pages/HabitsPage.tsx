@@ -261,6 +261,21 @@ export function HabitsPage() {
       {week.status === "error" && <ConnectionBanner message={week.error || ""} />}
       {error && <p className="connector-error">{error}</p>}
 
+      <Link to="/objetivos" className="goals-link">
+        <span className="goals-link-icon">🎯</span>
+        <span className="goals-link-text">
+          <b>Objetivos</b>
+          <span>
+            {goalsWeek.data && goalsWeek.data.goals.length > 0
+              ? `Esta semana: ${goalsWeek.data.goals.filter((g) => g.done).length} de ${goalsWeek.data.goals.length} cumplidos`
+              : "Semanales, mensuales y anuales"}
+          </span>
+        </span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      </Link>
+
       <div className="habit-head">
         <button className={"habit-filter-btn" + (filterLabel !== "Todos" ? " active" : "")} onClick={() => setShowFilters(true)}>
           <span>{filterLabel}</span>
@@ -325,21 +340,6 @@ export function HabitsPage() {
           })}
         </div>
       )}
-
-      <Link to="/objetivos" className="goals-link">
-        <span className="goals-link-icon">🎯</span>
-        <span className="goals-link-text">
-          <b>Objetivos</b>
-          <span>
-            {goalsWeek.data && goalsWeek.data.goals.length > 0
-              ? `Esta semana: ${goalsWeek.data.goals.filter((g) => g.done).length} de ${goalsWeek.data.goals.length} cumplidos`
-              : "Semanales, mensuales y anuales"}
-          </span>
-        </span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M9 6l6 6-6 6" />
-        </svg>
-      </Link>
 
       {categories.length > 0 && (
         <div className="habit-cats">
