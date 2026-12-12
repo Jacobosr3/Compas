@@ -870,3 +870,19 @@ export interface GoalInput {
   target?: number;
   unit?: string | null;
 }
+
+/** Recordatorio de la app Recordatorios del iPhone (copiado por el atajo). dueDate yyyy-MM-dd, dueTime HH:mm. */
+export interface AppleReminderDto {
+  id: number;
+  title: string;
+  notes: string | null;
+  listName: string | null;
+  dueDate: string | null;
+  dueTime: string | null;
+  isCompleted: boolean;
+}
+
+export interface AppleRemindersDto {
+  lastSyncAt: string | null;
+  items: AppleReminderDto[];
+}

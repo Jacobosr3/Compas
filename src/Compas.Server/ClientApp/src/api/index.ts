@@ -64,6 +64,7 @@ import type {
   GoalInput,
   GoalPeriod,
   GoalPeriodDto,
+  AppleRemindersDto,
 } from "./types";
 
 export const authApi = {
@@ -320,6 +321,11 @@ export const habitsApi = {
   log: (id: number, date: string, data: { count?: number; note?: string }) =>
     api.put<void>(`/api/habits/${id}/log`, { date, ...data }),
   stats: (id: number) => api.get<HabitStatsDto>(`/api/habits/${id}/stats`),
+};
+
+/** Recordatorios de Apple copiados por el atajo del iPhone (solo lectura). */
+export const remindersApi = {
+  list: () => api.get<AppleRemindersDto>("/api/reminders"),
 };
 
 export const goalsApi = {

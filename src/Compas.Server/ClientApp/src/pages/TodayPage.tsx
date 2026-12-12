@@ -4,8 +4,10 @@ import { Topbar } from "../components/Topbar";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { useApiData } from "../hooks/useApiData";
-import { plannerApi, projectsApi, workItemsApi } from "../api";
-import type { PlanEntryDto, ProjectDto, WorkItemDto } from "../api/types";
+import { plannerApi, projectsApi, remindersApi, workItemsApi } from "../api";
+import { ReminderRow } from "../components/Reminders";
+import { overdueReminders, remindersOn } from "../utils/reminders";
+import type { AppleReminderDto, PlanEntryDto, ProjectDto, WorkItemDto } from "../api/types";
 import { SubtasksModal, TaskModal } from "../components/TaskParts";
 import { fmtDateLong, fmtDuration, totalMinutes, fmtTime, mondayOf, toDateInputValue } from "../utils/format";
 
@@ -142,6 +144,7 @@ export function TodayPage() {
   const projects = useApiData(() => projectsApi.list(), []);
   const inbox = useApiData(() => workItemsApi.inbox(), []);
   const allTasks = useApiData(() => workItemsApi.list(), []);
+  const reminders = useApiData(() => remindersApi.list(), []);
   const [quickTitle, setQuickTitle] = useState("");
   const [time, setTime] = useState(readSavedTime);
   const [savedProjectIds, setSavedProjectIds] = useState(readSavedProjects);
@@ -232,6 +235,7 @@ export function TodayPage() {
     projects.reload();
     inbox.reload();
     allTasks.reload();
+    reminders.reload();
   }
 
   async function quickAdd() {
@@ -245,6 +249,15 @@ export function TodayPage() {
 
   const now = new Date();
   const entries = plan.data?.entries ?? [];
+  // Recordatorios de Apple: arriba los vencidos y los de hoy sin hora (y todos los de hoy si no hay plan);
+  // los de hoy con hora se intercalan en la línea de tiempo.
+  const todayKey = toDateInputValue(new Date());
+  const todayAll = remindersOn(reminders.data?.items, todayKey);
+  const todayReminders = [
+    ...overdueReminders(reminders.data?.items, todayKey),
+    ...todayAll.filter((r) => !r.dueTime || entries.length === 0),
+  ];
+  const reminderDays = new Set((reminders.data?.items ?? []).filter((r) => !r.isCompleted && r.dueDate).map((r) => r.dueDate!));
 
   const year = now.getFullYear();
   const month = now.getMonth();
@@ -297,8 +310,19 @@ export function TodayPage() {
           <div className="section-head">
             <h2>{planSpansDays(entries) >= 3 ? "Tu semana" : "Tu día"}</h2>
           </div>
+          {todayReminders.length > 0 && (
+            <div className="today-reminders">
+              <div className="today-reminders-head">
+                🔔 Recordatorios de hoy <span className="muted">· no ocupan tiempo en el plan</span>
+              </div>
+              {todayReminders.map((r) => (
+                <ReminderRow key={r.id} r={r} showDay={r.dueDate !== todayKey} />
+              ))}
+            </div>
+          )}
           <Timeline
             entries={entries}
+            reminders={reminders.data?.items}
             tasksById={new Map((allTasks.data ?? []).map((t) => [t.id, t]))}
             onEdit={setEditingTask}
             onSteps={(t) => setStepsTaskId(t.id)}
@@ -423,7 +447,8 @@ export function TodayPage() {
                       className={
                         "d" +
                         (day === null ? " pad" : "") +
-                        (day !== null && shownYear === year && shownMonth === month && day === now.getDate() ? " today" : "")
+                        (day !== null && shownYear === year && shownMonth === month && day === now.getDate() ? " today" : "") +
+                        (day !== null && reminderDays.has(toDateInputValue(new Date(shownYear, shownMonth, day))) ? " has-reminder" : "")
                       }
                     >
                       {day ?? ""}
@@ -879,8 +904,11 @@ function Timeline({
   onSteps,
   onComplete,
   onReorder,
+  reminders,
 }: {
   entries: PlanEntryDto[];
+  /** Recordatorios de Apple con hora: se intercalan como avisos, no son bloques del plan. */
+  reminders?: AppleReminderDto[];
   loading: boolean;
   /** Tareas completas (con subtareas) para abrirlas desde su bloque. */
   tasksById: Map<number, WorkItemDto>;
@@ -946,6 +974,36 @@ function Timeline({
   const taskIds = entries.filter((e) => e.kind === "Task" && e.workItemId != null).map((e) => e.workItemId!);
   const canReorder = taskIds.length > 1;
 
+  // Recordatorios con hora dentro de los días del plan, en orden: se pintan justo antes del bloque que empieza después.
+  const firstDay = new Date(entries[0].start);
+  firstDay.setHours(0, 0, 0, 0);
+  const lastDay = new Date(entries[entries.length - 1].start);
+  lastDay.setHours(23, 59, 59, 999);
+  const timedReminders = (reminders ?? [])
+    .filter((r) => r.dueDate && r.dueTime)
+    .map((r) => ({ r, at: new Date(`${r.dueDate}T${r.dueTime}:00`) }))
+    .filter((x) => x.at >= firstDay && x.at <= lastDay)
+    .sort((a, b) => a.at.getTime() - b.at.getTime());
+  let reminderIdx = 0;
+  const takeRemindersUntil = (limit: Date | null) => {
+    const out: typeof timedReminders = [];
+    while (reminderIdx < timedReminders.length && (limit === null || timedReminders[reminderIdx].at <= limit)) out.push(timedReminders[reminderIdx++]);
+    return out;
+  };
+  const reminderItem = ({ r, at }: (typeof timedReminders)[number]) => (
+    <div className={"tl-item tl-reminder" + (r.isCompleted ? " done" : "")} key={"rem-" + r.id}>
+      <div className="tl-time">
+        <span className="tl-time-start">{at.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span>
+      </div>
+      <div className="tl-dot" />
+      <div className="tl-block reminder">
+        <span aria-hidden="true">{r.isCompleted ? "✓" : "🔔"}</span>
+        <span className="tl-reminder-title">{r.title}</span>
+        <span className="tag">Recordatorio</span>
+      </div>
+    </div>
+  );
+
   function moveTo(id: number, toIndex: number) {
     const next = taskIds.filter((x) => x !== id);
     next.splice(toIndex, 0, id);
@@ -997,6 +1055,7 @@ function Timeline({
 
             {emptyDays.map(dayHeader)}
             {showDay && dayHeader(start)}
+            {takeRemindersUntil(start).map(reminderItem)}
 
             {entry.kind === "Break" ? (
               <div className="tl-item tl-break">
@@ -1120,6 +1179,7 @@ function Timeline({
           </div>
         );
       })}
+      {takeRemindersUntil(null).map(reminderItem)}
     </div>
   );
 }

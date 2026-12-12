@@ -7,7 +7,9 @@ import { ProfileTabs } from "../components/ProfileTabs";
 import { WeekCalendar } from "../components/WeekCalendar";
 import { EventModal } from "../components/EventModal";
 import { useApiData } from "../hooks/useApiData";
-import { calendarEventsApi, googleApi } from "../api";
+import { calendarEventsApi, googleApi, remindersApi } from "../api";
+import { ReminderRow, RemindersModal } from "../components/Reminders";
+import { remindersOn } from "../utils/reminders";
 import { errorText } from "../utils/errors";
 import type { CalendarEventDto } from "../api/types";
 import { fmtTime, mondayOf, toDateInputValue, toDateTimeLocalValue } from "../utils/format";
@@ -31,6 +33,7 @@ function readInitialView(): View {
 export function AgendaPage() {
   const [selectedDate, setSelectedDate] = useState(() => toDateInputValue(new Date()));
   const day = useApiData(() => calendarEventsApi.list(selectedDate), [selectedDate]);
+  const reminders = useApiData(() => remindersApi.list(), []);
 
   const [view, setView] = useState<View>(readInitialView);
   // ?semana=yyyy-MM-dd abre esa semana (p. ej. desde el mini calendario de la pantalla Hoy).
@@ -64,6 +67,7 @@ export function AgendaPage() {
   const reload = () => {
     day.reload();
     week.reload();
+    reminders.reload();
   };
   // Estado de Google: calendarios en los que se puede crear un evento nuevo y colores de la leyenda.
   const google = useApiData(() => googleApi.status(), []);
@@ -201,6 +205,13 @@ export function AgendaPage() {
   );
 
   const [showForm, setShowForm] = useState(false);
+  const [showReminders, setShowReminders] = useState(false);
+  const dayReminders = remindersOn(reminders.data?.items, selectedDate);
+  const remindersButton = (
+    <button className="btn-secondary reminders-btn" onClick={() => setShowReminders(true)}>
+      🔔 Recordatorios
+    </button>
+  );
   // Horas elegidas arrastrando en el calendario semanal para crear un evento.
   const [createRange, setCreateRange] = useState<{ start: Date; end: Date } | null>(null);
   const [eventToDelete, setEventToDelete] = useState<CalendarEventDto | null>(null);
@@ -239,6 +250,7 @@ export function AgendaPage() {
           <button className="btn-primary" onClick={() => setShowForm(true)}>
             + Nuevo evento
           </button>
+          {remindersButton}
         </div>
       </div>
 
@@ -253,6 +265,15 @@ export function AgendaPage() {
         {status === "ok" && (!data || data.length === 0) && (
           <div className="empty-state">
             <p>No hay eventos fijos ese día. El planificador tendrá toda la jornada libre para tus tareas.</p>
+          </div>
+        )}
+
+        {dayReminders.length > 0 && (
+          <div className="agenda-reminders">
+            <div className="agenda-reminders-head">Recordatorios · no ocupan tiempo</div>
+            {dayReminders.map((r) => (
+              <ReminderRow key={r.id} r={r} />
+            ))}
           </div>
         )}
 
@@ -311,6 +332,7 @@ export function AgendaPage() {
                 + Nuevo evento
               </button>
             )}
+            {expanded && remindersButton}
             <button
               className="btn-secondary week-fullscreen"
               onClick={() => toggleExpanded(!expanded)}
@@ -343,13 +365,15 @@ export function AgendaPage() {
               <p>Cargando la semana…</p>
             </div>
           ) : (
-            <WeekCalendar weekStart={weekStart} events={weekEvents} onEdit={setEventToEdit}
+            <WeekCalendar weekStart={weekStart} events={weekEvents} reminders={reminders.data?.items} onEdit={setEventToEdit}
               onMove={moveEvent}
               onCreate={(start, end) => setCreateRange({ start, end })}
             />
           )}
         </div>
       )}
+
+      {showReminders && <RemindersModal data={reminders.data} onClose={() => setShowReminders(false)} />}
 
       {eventToDelete && (
         <ConfirmModal

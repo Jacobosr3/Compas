@@ -183,3 +183,9 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 
 - La automatización de comidas envía bien (Apple acepta, «enviada a 1 dispositivo») pero el iPhone no la muestra: probable suscripción caducada en el móvil.
 - Al abrir la app o volver a primer plano (máx. cada 10 min), si hay permiso, se reenvía la suscripción al servidor y se recrea si el navegador la perdió.
+
+## 2026-12-12 · Recordatorios de Apple
+
+- Atajo del iPhone → POST /api/quick/reminders (token cmf_): bloques «@@» con título, vencimiento (ISO 8601 o formato español), lista, completado, creación y notas; también JSON. Cada envío es la foto completa (lo que falta se borra).
+- Se ven en Agenda (botón 🔔 Recordatorios junto a + Nuevo evento, lista del día y marcas en la semana), en el mini calendario de Hoy (punto) y en el plan del día (franja arriba y avisos intercalados por hora). No entran en el algoritmo de planificación.
+- Tablas AppleReminders y ReminderSyncs (scripts/add_apple_reminders_postgres.sql), aplicadas en Supabase antes de publicar.

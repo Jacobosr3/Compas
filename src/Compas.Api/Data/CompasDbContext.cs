@@ -31,6 +31,8 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<HabitLog> HabitLogs => Set<HabitLog>();
     public DbSet<Goal> Goals => Set<Goal>();
     public DbSet<GoalEntry> GoalEntries => Set<GoalEntry>();
+    public DbSet<AppleReminder> AppleReminders => Set<AppleReminder>();
+    public DbSet<ReminderSync> ReminderSyncs => Set<ReminderSync>();
     public DbSet<ReminderLog> ReminderLogs => Set<ReminderLog>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
@@ -70,6 +72,8 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<HabitLog>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<Goal>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<GoalEntry>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<AppleReminder>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<ReminderSync>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<ReminderLog>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<ApiToken>().HasQueryFilter(x => x.UserId == CurrentUserId);
 
@@ -288,6 +292,19 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
             e.HasIndex(x => new { x.GoalId, x.PeriodStart }).IsUnique();
             e.HasOne<Goal>().WithMany().HasForeignKey(x => x.GoalId).OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.Entity<AppleReminder>(e =>
+        {
+            e.HasIndex(r => new { r.UserId, r.Key }).IsUnique();
+            e.HasIndex(r => new { r.UserId, r.DueDate });
+            e.Property(r => r.Key).IsRequired().HasMaxLength(40);
+            e.Property(r => r.Title).IsRequired().HasMaxLength(300);
+            e.Property(r => r.Notes).HasMaxLength(1000);
+            e.Property(r => r.ListName).HasMaxLength(100);
+            e.Property(r => r.DueTime).HasMaxLength(5);
+        });
+
+        modelBuilder.Entity<ReminderSync>(e => e.HasIndex(r => r.UserId).IsUnique());
 
         modelBuilder.Entity<ReminderLog>(e =>
         {

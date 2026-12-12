@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import type { CalendarEventDto } from "../api/types";
+import type { AppleReminderDto, CalendarEventDto } from "../api/types";
 import { fmtTime } from "../utils/format";
 import { readableTextOn } from "../utils/color";
 
@@ -21,6 +21,8 @@ const addDays = (d: Date, n: number) => {
 };
 const addMinutes = (d: Date, n: number) => new Date(d.getTime() + n * 60000);
 const minutesOf = (d: Date) => d.getHours() * 60 + d.getMinutes();
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const hhmmToMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
 interface Segment {
   event: CalendarEventDto;
@@ -111,12 +113,15 @@ interface DragState {
 export function WeekCalendar({
   weekStart,
   events,
+  reminders,
   onEdit,
   onMove,
   onCreate,
 }: {
   weekStart: Date;
   events: CalendarEventDto[];
+  /** Recordatorios de Apple: se pintan como marcas (no son bloques ni se pueden mover). */
+  reminders?: AppleReminderDto[];
   onEdit: (event: CalendarEventDto) => void;
   /** Se llama al soltar un evento arrastrado, con su nuevo inicio y fin (misma duración). */
   onMove: (event: CalendarEventDto, start: Date, end: Date) => void;
@@ -146,6 +151,9 @@ export function WeekCalendar({
   }, [weekStart, days]);
 
   const allDay = events.filter((e) => e.isAllDay);
+  const dayKeys = days.map(ymd);
+  const weekReminders = (reminders ?? []).filter((r) => r.dueDate != null && dayKeys.includes(r.dueDate));
+  const untimed = weekReminders.filter((r) => !r.dueTime);
 
   function startDrag(down: ReactPointerEvent<HTMLDivElement>, event: CalendarEventDto, dayIndex: number) {
     if (down.button !== 0) return;
@@ -306,7 +314,7 @@ export function WeekCalendar({
         ))}
       </div>
 
-      {allDay.length > 0 && (
+      {(allDay.length > 0 || untimed.length > 0) && (
         <div className="weekcal-row weekcal-allday">
           <div className="weekcal-gutter">todo el día</div>
           {days.map((d) => (
@@ -330,6 +338,13 @@ export function WeekCalendar({
                     }}
                   >
                     {e.title}
+                  </span>
+                ))}
+              {untimed
+                .filter((r) => r.dueDate === ymd(d))
+                .map((r) => (
+                  <span key={"r" + r.id} className={"weekcal-chip reminder" + (r.isCompleted ? " done" : "")} title={`🔔 ${r.title} · recordatorio`}>
+                    🔔 {r.title}
                   </span>
                 ))}
             </div>
@@ -416,6 +431,19 @@ export function WeekCalendar({
                     </div>
                   );
                 })}
+
+                {weekReminders
+                  .filter((r) => r.dueTime && r.dueDate === dayKeys[dayIndex])
+                  .map((r) => (
+                    <div
+                      key={"r" + r.id}
+                      className={"weekcal-reminder" + (r.isCompleted ? " done" : "")}
+                      style={{ top: (hhmmToMin(r.dueTime!) / 60) * HOUR_PX }}
+                      title={`🔔 ${r.dueTime} · ${r.title}`}
+                    >
+                      <span>🔔 {r.title}</span>
+                    </div>
+                  ))}
 
                 {selection?.dayIndex === dayIndex && (
                   <div

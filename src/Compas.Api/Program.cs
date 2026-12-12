@@ -61,6 +61,7 @@ builder.Services.AddScoped<MealService>();
 builder.Services.AddScoped<ActivityService>();
 builder.Services.AddScoped<HabitService>();
 builder.Services.AddScoped<GoalService>();
+builder.Services.AddScoped<AppleReminderService>();
 builder.Services.AddScoped<HabitReminderService>();
 builder.Services.AddScoped<FinanceService>();
 builder.Services.AddScoped<ApiTokenService>();
