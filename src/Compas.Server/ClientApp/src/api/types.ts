@@ -365,6 +365,8 @@ export interface MealCreateInput {
   /** Foto ya reducida, en base64 sin prefijo `data:`. */
   photoBase64?: string | null;
   photoContentType?: string | null;
+  /** Alimentos con calorías y macros puestos a mano: la comida se guarda ya confirmada. */
+  items?: MealItemDto[] | null;
 }
 
 export interface MealConfirmInput {

@@ -268,6 +268,27 @@ function UploadCard({
   const [mealType, setMealType] = useState<MealType | "">("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [items, setItems] = useState<EditItem[]>([emptyItem()]);
+
+  function setItem(i: number, patch: Partial<EditItem>) {
+    setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, ...patch } : it)));
+  }
+
+  const manualItems: MealItemDto[] = items
+    .filter((it) => it.name.trim() || num(it.calories) != null || num(it.proteinG) != null || num(it.carbsG) != null || num(it.fatG) != null)
+    .map((it) => ({
+      name: it.name.trim() || note.trim().slice(0, 120) || "Comida",
+      quantity: it.quantity.trim() || null,
+      calories: num(it.calories) ?? macroKcal(it) ?? 0,
+      proteinG: num(it.proteinG),
+      carbsG: num(it.carbsG),
+      fatG: num(it.fatG),
+    }));
+  const manualTotal = manualItems.reduce(
+    (t, it) => ({ kcal: t.kcal + it.calories, p: t.p + (it.proteinG ?? 0), c: t.c + (it.carbsG ?? 0), f: t.f + (it.fatG ?? 0) }),
+    { kcal: 0, p: 0, c: 0, f: 0 },
+  );
 
   async function pick(input: HTMLInputElement) {
     const file = input.files?.[0];
@@ -293,9 +314,11 @@ function UploadCard({
         note: note.trim() || null,
         photoBase64: photo?.base64 ?? null,
         photoContentType: photo?.contentType ?? null,
+        items: manual ? manualItems : null,
       });
       setPhoto(null);
       setNote("");
+      setItems([emptyItem()]);
       setTime("");
       setMealType("");
       if (cameraRef.current) cameraRef.current.value = "";
@@ -311,9 +334,18 @@ function UploadCard({
   return (
     <section className="card meal-form">
       <h3>Añadir comida</h3>
+      <div className="segmented meal-mode" role="radiogroup" aria-label="Cómo se calculan las calorías">
+        <button type="button" role="radio" aria-checked={!manual} className={!manual ? "btn-secondary" : "btn-ghost"} onClick={() => setManual(false)}>
+          Que lo calcule Claude
+        </button>
+        <button type="button" role="radio" aria-checked={manual} className={manual ? "btn-secondary" : "btn-ghost"} onClick={() => setManual(true)}>
+          Lo pongo yo
+        </button>
+      </div>
       <p className="connector-help">
-        Sube una foto del plato, descríbelo con texto o las dos cosas. La automatización de Claude estima los alimentos, las calorías y los macros
-        (proteínas, hidratos y grasas); tú los revisas y confirmas.
+        {manual
+          ? "Escribe las calorías y los macros (proteínas, hidratos y grasas) de cada alimento o de la comida entera. Se guarda ya confirmada y cuenta al momento en el día."
+          : "Sube una foto del plato, descríbelo con texto o las dos cosas. La automatización de Claude estima los alimentos, las calorías y los macros (proteínas, hidratos y grasas); tú los revisas y confirmas."}
       </p>
       <div className="form-grid">
         <div className="field">
@@ -341,7 +373,7 @@ function UploadCard({
         <div className="field">
           <label htmlFor="meal-type">Tipo (opcional)</label>
           <select id="meal-type" value={mealType} onChange={(e) => setMealType(e.target.value as MealType | "")}>
-            <option value="">Que lo deduzca Claude</option>
+            <option value="">{manual ? "Sin tipo" : "Que lo deduzca Claude"}</option>
             {MEAL_TYPES.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}
@@ -352,7 +384,7 @@ function UploadCard({
       </div>
       <div className="field">
         <div className="note-label-row">
-          <label htmlFor="meal-note">{photo ? "Nota para Claude (opcional)" : "Qué has comido (o nota para Claude)"}</label>
+          <label htmlFor="meal-note">{manual ? "Nota (opcional)" : photo ? "Nota para Claude (opcional)" : "Qué has comido (o nota para Claude)"}</label>
           <VoiceButton value={note} onChange={(t) => setNote(t.slice(0, 500))} onError={onError} />
         </div>
         <textarea
@@ -364,9 +396,69 @@ function UploadCard({
           onChange={(e) => setNote(e.target.value)}
         />
       </div>
+      {manual && (
+        <div className="meal-manual">
+          {items.map((it, i) => {
+            const auto = num(it.calories) == null ? macroKcal(it) : null;
+            return (
+              <div key={i} className="meal-manual-item">
+                <div className="meal-edit-row meal-manual-head" aria-hidden="true">
+                  <span>{items.length > 1 ? `Alimento ${i + 1}` : "Alimento"}</span>
+                  <span>Cantidad</span>
+                  <span>kcal</span>
+                </div>
+                <div className="meal-edit-row">
+                  <input aria-label="Alimento" placeholder={i === 0 ? "Alimento o comida" : "Alimento"} value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} />
+                  <input aria-label="Cantidad" placeholder="Cantidad" value={it.quantity} onChange={(e) => setItem(i, { quantity: e.target.value })} />
+                  <input
+                    aria-label="Calorías"
+                    placeholder={auto != null ? `≈${Math.round(auto)}` : "kcal"}
+                    inputMode="decimal"
+                    value={it.calories}
+                    onChange={(e) => setItem(i, { calories: e.target.value.replace(",", ".") })}
+                  />
+                </div>
+                <div className="meal-edit-macros meal-manual-head" aria-hidden="true">
+                  <span>Proteína (g)</span>
+                  <span>Hidratos (g)</span>
+                  <span>Grasa (g)</span>
+                  <span className="meal-manual-x" />
+                </div>
+                <div className="meal-edit-macros">
+                  <input aria-label="Proteínas (g)" placeholder="Prot. g" inputMode="decimal" value={it.proteinG} onChange={(e) => setItem(i, { proteinG: e.target.value.replace(",", ".") })} />
+                  <input aria-label="Hidratos (g)" placeholder="Hidr. g" inputMode="decimal" value={it.carbsG} onChange={(e) => setItem(i, { carbsG: e.target.value.replace(",", ".") })} />
+                  <input aria-label="Grasas (g)" placeholder="Grasa g" inputMode="decimal" value={it.fatG} onChange={(e) => setItem(i, { fatG: e.target.value.replace(",", ".") })} />
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    disabled={items.length === 1}
+                    onClick={() => setItems((prev) => prev.filter((_, idx) => idx !== i))}
+                    aria-label="Quitar alimento"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+          <div className="actions-inline" style={{ marginTop: 8 }}>
+            <button type="button" className="btn-ghost" onClick={() => setItems((prev) => [...prev, emptyItem()])}>
+              + Añadir alimento
+            </button>
+          </div>
+          <p className="meal-total">
+            Total: {Math.round(manualTotal.kcal)} kcal · P {fmt1(manualTotal.p)} g · H {fmt1(manualTotal.c)} g · G {fmt1(manualTotal.f)} g
+          </p>
+          <p className="muted meal-manual-hint">Si dejas las kcal vacías, se calculan con los macros (4 kcal por gramo de proteína o hidrato y 9 por gramo de grasa).</p>
+        </div>
+      )}
       {photo && <img className="meal-preview" src={photo.preview} alt="Vista previa de la comida" />}
       <div className="actions-inline" style={{ marginTop: 12 }}>
-        <button className="btn-primary" onClick={submit} disabled={busy || !date || (!photo && !note.trim())}>
+        <button
+          className="btn-primary"
+          onClick={submit}
+          disabled={busy || !date || (manual ? manualItems.length === 0 || manualItems.some((it) => it.calories <= 0) : !photo && !note.trim())}
+        >
           {busy ? "Subiendo…" : "Guardar comida"}
         </button>
       </div>
@@ -444,6 +536,16 @@ const toEdit = (i: MealItemDto): EditItem => ({
 });
 
 const num = (s: string): number | null => (s.trim() === "" || Number.isNaN(Number(s)) ? null : Number(s));
+
+const emptyItem = (): EditItem => ({ name: "", quantity: "", calories: "", proteinG: "", carbsG: "", fatG: "" });
+
+/** Calorías a partir de los macros (4/4/9), si hay alguno. */
+const macroKcal = (it: EditItem): number | null => {
+  const p = num(it.proteinG), c = num(it.carbsG), f = num(it.fatG);
+  return p == null && c == null && f == null ? null : (p ?? 0) * 4 + (c ?? 0) * 4 + (f ?? 0) * 9;
+};
+
+const fmt1 = (x: number) => (Math.round(x * 10) / 10).toLocaleString("es-ES");
 
 function MealCard({ meal, onChanged, onError }: { meal: MealDto; onChanged: () => void; onError: (msg: string | null) => void }) {
   const [editing, setEditing] = useState(false);

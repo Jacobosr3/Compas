@@ -108,7 +108,8 @@ public class MealService
             if (photo.Length > MaxPhotoBytes) throw new ArgumentException("La foto pesa más de 3 MB.");
             if (photo.Length == 0) photo = null;
         }
-        if (photo is null && string.IsNullOrEmpty(note)) throw new ArgumentException("Añade una foto o una nota.");
+        var manual = input.Items is { Count: > 0 } ? CleanItems(input.Items) : null;
+        if (photo is null && string.IsNullOrEmpty(note) && manual is null) throw new ArgumentException("Añade una foto, una nota o los alimentos con sus calorías.");
 
         var m = new MealLog
         {
@@ -119,6 +120,13 @@ public class MealService
             Photo = photo,
             PhotoContentType = photo is null ? null : contentType
         };
+        if (manual is not null)
+        {
+            // Puesta a mano: cuenta ya en los totales y no pasa por el análisis de Claude.
+            ApplyItems(m, manual);
+            m.Status = MealStatus.Confirmed;
+            m.ConfirmedAt = DateTime.UtcNow;
+        }
         _db.MealLogs.Add(m);
         await _db.SaveChangesAsync(ct);
         return ToDto(m, photo is not null);

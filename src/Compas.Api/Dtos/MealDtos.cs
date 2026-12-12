@@ -11,7 +11,8 @@ public record MealDto(
 /// Comida nueva. La foto va en base64 (ya reducida en el navegador; máx. 3 MB) con su tipo MIME (image/jpeg, image/png o image/webp).
 /// Hace falta al menos foto o nota.
 /// </summary>
-public record MealCreateInput(string Date, string? Time, string? MealType, string? Note, string? PhotoBase64, string? PhotoContentType);
+/// <summary>Comida nueva. Con <c>Items</c> (calorías y macros puestos a mano) se guarda ya confirmada y Claude no la analiza.</summary>
+public record MealCreateInput(string Date, string? Time, string? MealType, string? Note, string? PhotoBase64, string? PhotoContentType, List<MealItemInput>? Items = null);
 
 /// <summary>Alimento propuesto por Claude o corregido por el usuario.</summary>
 public record MealItemInput(string Name, string? Quantity, double Calories, double? ProteinG, double? CarbsG, double? FatG);

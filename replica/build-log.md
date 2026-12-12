@@ -173,3 +173,8 @@ Rama `finanzas` (sale de `master` 9456eea). **Sin push.** Nada aplicado en Supab
 - Con hábito: se cumple si el hábito se cumple el X % de los días que toca en el periodo; marca No cumplido en cuanto ya no da tiempo.
 - Por su cuenta: meta numérica con unidad (− / +) o casilla hecho / no hecho. Opción de repetir cada periodo.
 - Tablas Goals y GoalEntries (scripts/add_goals_postgres.sql), aplicadas en Supabase antes de publicar.
+
+## 2026-12-12 · Comidas con calorías y macros puestos a mano
+
+- En «Añadir comida», selector «Que lo calcule Claude» / «Lo pongo yo». A mano: alimentos con cantidad, kcal y macros; si faltan las kcal se calculan con 4/4/9.
+- POST /api/meals acepta items: la comida se guarda ya confirmada y no pasa por el análisis de Claude.

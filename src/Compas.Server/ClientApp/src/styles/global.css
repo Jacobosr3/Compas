@@ -3421,3 +3421,10 @@
     padding-right: 4px;
   }
 }
+.meal-mode { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 6px 0 8px; }
+.meal-manual { margin-top: 8px; }
+.meal-manual-item + .meal-manual-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line, rgba(255,255,255,0.08)); }
+.meal-manual-hint { margin: 4px 0 0; font-size: 12.5px; }
+.meal-manual-head { margin-top: 6px; margin-bottom: -2px; font-size: 11.5px; color: var(--muted); }
+.meal-manual-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meal-manual-x { width: 40px; }
