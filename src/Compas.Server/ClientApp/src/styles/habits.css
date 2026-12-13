@@ -202,11 +202,11 @@
   inset: 0 auto 0 0;
   width: var(--fill);
   /* en colores oscuros el relleno usa una versión más clara para que se note */
-  background: color-mix(in srgb, var(--hf, var(--hc)) 45%, var(--hc));
+  background: color-mix(in srgb, var(--hf, var(--hc)) 72%, #121318);
   transition: width 0.35s ease;
 }
 .habit-card.done .habit-card-fill {
-  background: color-mix(in srgb, var(--hc) 82%, #fff);
+  background: color-mix(in srgb, var(--hf, var(--hc)) 82%, #121318);
 }
 .habit-card.over {
   box-shadow: inset 0 0 0 2px #ff5a6a;
@@ -721,20 +721,30 @@
   color: #fff;
 }
 .habit-colors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  justify-items: center;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
 }
 .habit-color {
-  width: 34px;
-  height: 34px;
+  --sw: #88919a;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  border: 2px solid transparent;
+  border: 0;
+  padding: 0;
   cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--sw) 82%, #fff), var(--sw));
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
+}
+.habit-color:active {
+  transform: scale(0.92);
 }
 .habit-color.active {
-  border-color: #fff;
+  box-shadow: 0 0 0 3px var(--bg, #0b0d0f), 0 0 0 5px #4387f6;
 }
 
 @media (max-width: 400px) {

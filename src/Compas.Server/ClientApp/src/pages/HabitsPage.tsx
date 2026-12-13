@@ -1097,7 +1097,11 @@ function AlarmEditor({ times, onChange }: { times: string[]; onChange: (t: strin
 
 // ---------------- formulario: nuevo / editar ----------------
 
-const COLORS = ["#2a9d8f", "#1f2f3a", "#3a3533", "#9a6a22", "#3b2a33", "#36352a", "#2f4a7a", "#7a2f4a", "#4a7a2f", "#6a3fa0"];
+const COLORS = [
+  "#e76a70", "#ef8a6e", "#ecaa60", "#f1bf44", "#6cc56b",
+  "#5dcaad", "#4fb1f0", "#4387f6", "#4d65bb", "#8058bb",
+  "#b17ddf", "#e690cf", "#88919a", "#95a797", "#a89378",
+];
 const EMOJIS = ["💧", "📖", "🏃", "🧘", "🪥", "☕", "🥤", "🍎", "😴", "💊", "🚫", "🚬", "🍺", "📱", "🍬", "✍️"];
 
 function HabitForm({
@@ -1282,7 +1286,7 @@ function HabitForm({
           <label>Color</label>
           <div className="habit-colors">
             {COLORS.map((c) => (
-              <button type="button" key={c} aria-label={c} className={"habit-color" + (color === c ? " active" : "")} style={{ background: c }} onClick={() => setColor(c)} />
+              <button type="button" key={c} aria-label={c} className={"habit-color" + (color === c ? " active" : "")} style={{ "--sw": c } as React.CSSProperties} onClick={() => setColor(c)} />
             ))}
           </div>
         </div>
