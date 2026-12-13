@@ -3478,3 +3478,30 @@
   background: var(--c); border: 2px solid var(--bg);
 }
 .orbit-pause i { width: 3px; height: 9px; border-radius: 1px; background: #fff; }
+
+/* Proyecto completado: el anillo se cierra con brillo, el centro se tiñe y un check se dibuja solo */
+.orbit.done .orbit-ring {
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 28%, transparent) 0 48%, transparent 62%);
+}
+.orbit.done .orbit-ring { box-shadow: 0 0 16px color-mix(in srgb, var(--c) 40%, transparent); }
+.orbit-ring .orbit-check { position: relative; inset: auto; transform: none; width: 32px; height: 32px; overflow: visible; }
+.orbit-check path {
+  fill: none; stroke: var(--c); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 24; stroke-dashoffset: 24;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--c) 60%, transparent));
+  animation: orbit-check-draw 0.6s 0.25s ease-out forwards;
+}
+@keyframes orbit-check-draw { to { stroke-dashoffset: 0; } }
+.orbit-sparks { position: absolute; inset: 0; pointer-events: none; }
+.orbit-sparks i {
+  position: absolute; width: 4px; height: 4px; border-radius: 50%; background: var(--c);
+  box-shadow: 0 0 6px var(--c); opacity: 0.85;
+}
+.orbit-sparks i:nth-child(1) { top: 2px; right: 8px; }
+.orbit-sparks i:nth-child(2) { top: 14px; right: -3px; width: 3px; height: 3px; }
+.orbit-sparks i:nth-child(3) { bottom: 6px; left: 0; width: 3px; height: 3px; opacity: 0.6; }
+.orbit.done:hover .orbit-sparks i { animation: orbit-twinkle 0.9s ease-in-out infinite alternate; }
+@keyframes orbit-twinkle { to { opacity: 0.2; transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) {
+  .orbit-check path { animation: none; stroke-dashoffset: 0; }
+}
