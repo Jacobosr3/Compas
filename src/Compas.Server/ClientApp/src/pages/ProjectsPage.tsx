@@ -59,6 +59,7 @@ function OrbitRing({
   open,
   selected,
   variant,
+  paused,
   onClick,
 }: {
   label: string;
@@ -67,13 +68,14 @@ function OrbitRing({
   open: number | string;
   selected: boolean;
   variant?: "all" | "none" | "new";
+  paused?: boolean;
   onClick: () => void;
 }) {
   const r = 30;
   const c = 2 * Math.PI * r;
   return (
     <button
-      className={"orbit" + (selected ? " selected" : "") + (variant ? " " + variant : "")}
+      className={"orbit" + (selected ? " selected" : "") + (variant ? " " + variant : "") + (paused ? " paused" : "")}
       style={{ "--c": color } as CSSProperties}
       onClick={onClick}
       aria-pressed={selected}
@@ -102,6 +104,12 @@ function OrbitRing({
           )}
         </svg>
         <b>{open}</b>
+        {paused && (
+          <span className="orbit-pause" title="En pausa" aria-label="En pausa">
+            <i />
+            <i />
+          </span>
+        )}
       </span>
       <span className="orbit-label">{label}</span>
     </button>
@@ -229,6 +237,7 @@ export function ProjectsPage() {
             label={p.name}
             color={p.colorHex}
             percent={p.progressPercent}
+            paused={p.status === "OnHold"}
             open={allTasks.filter((t) => t.projectId === p.id && isOpen(t)).length}
             selected={scope === p.id}
             onClick={() => (scope === p.id ? navigate(`/proyectos/${p.id}`) : select(p.id))}
