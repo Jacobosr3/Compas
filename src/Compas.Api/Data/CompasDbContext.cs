@@ -27,6 +27,7 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<WorkoutSession> WorkoutSessions => Set<WorkoutSession>();
     public DbSet<TrainingActivity> TrainingActivities => Set<TrainingActivity>();
+    public DbSet<DailySteps> DailySteps => Set<DailySteps>();
     public DbSet<Habit> Habits => Set<Habit>();
     public DbSet<HabitLog> HabitLogs => Set<HabitLog>();
     public DbSet<Goal> Goals => Set<Goal>();
@@ -68,6 +69,7 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
 
         modelBuilder.Entity<WorkoutSession>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<TrainingActivity>().HasQueryFilter(x => x.UserId == CurrentUserId);
+        modelBuilder.Entity<DailySteps>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<Habit>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<HabitLog>().HasQueryFilter(x => x.UserId == CurrentUserId);
         modelBuilder.Entity<Goal>().HasQueryFilter(x => x.UserId == CurrentUserId);
@@ -255,6 +257,8 @@ public class CompasDbContext : DbContext, IDataProtectionKeyContext
             e.Property(a => a.BodyFocus).HasMaxLength(20);
             e.Property(a => a.Notes).HasMaxLength(500);
         });
+
+        modelBuilder.Entity<DailySteps>(e => e.HasIndex(x => new { x.UserId, x.Date }).IsUnique());
 
         modelBuilder.Entity<Habit>(e =>
         {

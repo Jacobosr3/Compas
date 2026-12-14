@@ -26,3 +26,16 @@ public class TrainingActivity : IUserOwned
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>
+/// Pasos de un día, enviados por el atajo de Salud del iPhone. Los que pasan de la base diaria suman su NEAT
+/// (actividad que no es ejercicio) al objetivo de calorías de ese día.
+/// </summary>
+public class DailySteps : IUserOwned
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    public DateTime Date { get; set; }
+    public int Steps { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}

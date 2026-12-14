@@ -243,6 +243,32 @@ namespace Compas.Api.Migrations
                     b.ToTable("CalendarEvents");
                 });
 
+            modelBuilder.Entity("Compas.Api.Models.DailySteps", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Steps")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("DailySteps");
+                });
+
             modelBuilder.Entity("Compas.Api.Models.ExerciseRule", b =>
                 {
                     b.Property<int>("Id")

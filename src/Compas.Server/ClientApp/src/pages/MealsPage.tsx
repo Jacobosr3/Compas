@@ -230,7 +230,7 @@ function DayHero({
 
       {targets?.activityCalories ? (
         <p className="meal-hero-activity">
-          🏃 {(targets.activities ?? []).join(", ")}: <b>+{Math.round(targets.activityCalories)} kcal</b> sumadas al objetivo de este día
+          {(targets.activities ?? []).every((a) => a.endsWith(" pasos")) ? "👣" : "🏃"} {(targets.activities ?? []).join(", ")}: <b>+{Math.round(targets.activityCalories)} kcal</b> sumadas al objetivo de este día
         </p>
       ) : null}
       <p className="meal-hero-foot">

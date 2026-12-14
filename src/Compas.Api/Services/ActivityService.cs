@@ -54,11 +54,59 @@ public class ActivityService
             .Select(a => new { a.Name, a.Category }).Take(300).ToListAsync(ct))
         .DistinctBy(a => a.Name.ToLowerInvariant()).Select(a => (a.Name, a.Category)).ToList();
 
-    /// <summary>kcal de actividad por día entre dos fechas (ambas incluidas).</summary>
-    public async Task<Dictionary<DateTime, (double Calories, List<string> Names)>> CaloriesByDayAsync(DateTime from, DateTime to, CancellationToken ct) =>
-        (await _db.TrainingActivities.AsNoTracking().Where(a => a.Date >= from && a.Date <= to)
-            .Select(a => new { a.Date, a.Calories, a.Name }).ToListAsync(ct))
-        .GroupBy(a => a.Date.Date).ToDictionary(g => g.Key, g => (g.Sum(x => x.Calories), g.Select(x => x.Name).ToList()));
+    /// <summary>Pasos que ya cubre el nivel de actividad del perfil: solo cuentan los que pasan de aquí.</summary>
+    public const int StepsBaseline = 5000;
+
+    /// <summary>kcal de NEAT por los pasos que superan la base: unos 0,0005 kcal por paso y kg (≈ 0,04 kcal/paso con 80 kg).</summary>
+    internal static double StepsKcal(int steps, double? weightKg) =>
+        Math.Round(Math.Max(0, steps - StepsBaseline) * (weightKg ?? 70) * 0.0005);
+
+    private static string Thousands(int n) => n.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '.');
+
+    private async Task<double?> WeightAsync(CancellationToken ct) =>
+        await _db.BodyMeasurements.AsNoTracking().Where(m => m.WeightKg != null)
+            .OrderByDescending(m => m.Date).Select(m => m.WeightKg).FirstOrDefaultAsync(ct);
+
+    /// <summary>kcal de actividad por día entre dos fechas (ambas incluidas): otros entrenamientos más los pasos (NEAT).</summary>
+    public async Task<Dictionary<DateTime, (double Calories, List<string> Names)>> CaloriesByDayAsync(DateTime from, DateTime to, CancellationToken ct)
+    {
+        var result = (await _db.TrainingActivities.AsNoTracking().Where(a => a.Date >= from && a.Date <= to)
+                .Select(a => new { a.Date, a.Calories, a.Name }).ToListAsync(ct))
+            .GroupBy(a => a.Date.Date).ToDictionary(g => g.Key, g => (g.Sum(x => x.Calories), g.Select(x => x.Name).ToList()));
+        var steps = await _db.DailySteps.AsNoTracking().Where(s => s.Date >= from && s.Date <= to).ToListAsync(ct);
+        if (steps.Count == 0) return result;
+        var weight = await WeightAsync(ct);
+        foreach (var s in steps)
+        {
+            var kcal = StepsKcal(s.Steps, weight);
+            if (kcal <= 0) continue;
+            var (cal, names) = result.TryGetValue(s.Date.Date, out var cur) ? cur : (0, new List<string>());
+            names.Add($"{Thousands(s.Steps)} pasos");
+            result[s.Date.Date] = (cal + kcal, names);
+        }
+        return result;
+    }
+
+    /// <summary>Guarda (o reemplaza) los pasos de un día y devuelve el texto para la notificación del atajo.</summary>
+    public async Task<string> SetStepsAsync(DateTime date, int steps, CancellationToken ct)
+    {
+        if (steps < 0 || steps > 200000) throw new ArgumentException("Los pasos deben estar entre 0 y 200.000.");
+        if (date.Date > DateTime.Today) throw new ArgumentException("No se pueden apuntar pasos de un día que aún no ha llegado.");
+        var row = await _db.DailySteps.FirstOrDefaultAsync(x => x.Date == date.Date, ct);
+        if (row is null) { row = new DailySteps { Date = date.Date }; _db.DailySteps.Add(row); }
+        row.Steps = steps;
+        row.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        var kcal = StepsKcal(steps, await WeightAsync(ct));
+        var day = date.Date == DateTime.Today ? "hoy" : date.Date == DateTime.Today.AddDays(-1) ? "ayer" : D(date);
+        return kcal > 0
+            ? $"👣 {Thousands(steps)} pasos {day}: +{Thousands((int)kcal)} kcal al objetivo de comidas."
+            : $"👣 {Thousands(steps)} pasos {day}: aún no pasas de {Thousands(StepsBaseline)}, así que no suma kcal.";
+    }
+
+    /// <summary>Pasos de un día, si los hay.</summary>
+    public async Task<int?> StepsOnAsync(DateTime date, CancellationToken ct) =>
+        await _db.DailySteps.AsNoTracking().Where(x => x.Date == date.Date).Select(x => (int?)x.Steps).FirstOrDefaultAsync(ct);
 
     public async Task<TrainingActivityDto> CreateAsync(TrainingActivityInput input, CancellationToken ct)
     {
