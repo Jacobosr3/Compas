@@ -104,6 +104,23 @@ public class ActivityService
             : $"👣 {Thousands(steps)} pasos {day}: aún no pasas de {Thousands(StepsBaseline)}, así que no suma kcal.";
     }
 
+    /// <summary>Pasos de los últimos <paramref name="days"/> días (hoy incluido), con sus kcal y la última sincronización.</summary>
+    public async Task<StepsOverviewDto> StepsOverviewAsync(int days, CancellationToken ct)
+    {
+        days = Math.Clamp(days, 1, 60);
+        var today = DateTime.Today;
+        var from = today.AddDays(1 - days);
+        var rows = await _db.DailySteps.AsNoTracking().Where(x => x.Date >= from && x.Date <= today).ToListAsync(ct);
+        var weight = await WeightAsync(ct);
+        var byDay = rows.ToDictionary(r => r.Date.Date);
+        var list = Enumerable.Range(0, days).Select(i => from.AddDays(i)).Select(d =>
+            byDay.TryGetValue(d, out var r) ? new StepsDayDto(D(d), r.Steps, StepsKcal(r.Steps, weight)) : new StepsDayDto(D(d), null, 0)).ToList();
+        DateTime? last = rows.Count == 0
+            ? await _db.DailySteps.AsNoTracking().OrderByDescending(x => x.UpdatedAt).Select(x => (DateTime?)x.UpdatedAt).FirstOrDefaultAsync(ct)
+            : rows.Max(r => r.UpdatedAt);
+        return new StepsOverviewDto(StepsBaseline, last is null ? null : DateTime.SpecifyKind(last.Value, DateTimeKind.Utc), list);
+    }
+
     /// <summary>Pasos de un día, si los hay.</summary>
     public async Task<int?> StepsOnAsync(DateTime date, CancellationToken ct) =>
         await _db.DailySteps.AsNoTracking().Where(x => x.Date == date.Date).Select(x => (int?)x.Steps).FirstOrDefaultAsync(ct);

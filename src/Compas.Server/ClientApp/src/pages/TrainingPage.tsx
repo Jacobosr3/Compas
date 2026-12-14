@@ -5,6 +5,7 @@ import { GearButton, SettingsModal } from "../components/SettingsModal";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ActivitiesCard } from "./ActivitiesCard";
+import { StepsCard } from "./StepsCard";
 import { useApiData } from "../hooks/useApiData";
 import { mealsApi, profileApi } from "../api";
 import type {
@@ -89,6 +90,7 @@ export function TrainingPage() {
       )}
       {overview.data && (
         <div className="profile-grid">
+          <StepsCard />
           <ActivitiesCard />
           <SlotsCard slots={overview.data.trainingSlots} onChanged={overview.reload} onError={setError} />
         </div>

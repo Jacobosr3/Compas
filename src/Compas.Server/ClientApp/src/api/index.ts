@@ -1,5 +1,5 @@
 import { api } from "./client";
-import type {
+import type { StepsOverviewDto,
   HabitInput,
   HabitStatsDto,
   HabitWeekDto,
@@ -310,6 +310,8 @@ export const activitiesApi = {
   create: (dto: TrainingActivityInput) => api.post<TrainingActivityDto>("/api/activities", dto),
   update: (id: number, dto: TrainingActivityInput) => api.put<TrainingActivityDto>(`/api/activities/${id}`, dto),
   remove: (id: number) => api.delete<void>(`/api/activities/${id}`),
+  steps: (days = 7) => api.get<StepsOverviewDto>(`/api/activities/steps?days=${days}`),
+  setSteps: (steps: number, date?: string) => api.put<StepsOverviewDto>("/api/activities/steps", { steps, date }),
 };
 
 export const habitsApi = {

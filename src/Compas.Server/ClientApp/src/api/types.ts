@@ -886,3 +886,15 @@ export interface AppleRemindersDto {
   lastSyncAt: string | null;
   items: AppleReminderDto[];
 }
+
+export interface StepsDayDto {
+  date: string;
+  steps: number | null;
+  calories: number;
+}
+
+export interface StepsOverviewDto {
+  baseline: number;
+  lastSyncAt: string | null;
+  days: StepsDayDto[];
+}

@@ -28,6 +28,21 @@ public class ActivitiesController : ControllerBase
     public async Task<ActionResult<object>> Names(CancellationToken ct) =>
         Ok((await _activities.KnownNamesAsync(ct)).Select(x => new { name = x.Name, category = x.Category }));
 
+    /// <summary>Pasos de los últimos días (por defecto 7).</summary>
+    [HttpGet("steps")]
+    public Task<StepsOverviewDto> Steps([FromQuery] int days = 7, CancellationToken ct = default) => _activities.StepsOverviewAsync(days, ct);
+
+    /// <summary>Apunta a mano los pasos de un día (el atajo los sobrescribe en su siguiente envío).</summary>
+    [HttpPut("steps")]
+    public async Task<ActionResult<StepsOverviewDto>> SetSteps(StepsInput input, CancellationToken ct)
+    {
+        var date = DateTime.Today;
+        if (!string.IsNullOrEmpty(input.Date) && !WorkoutService.TryParseDate(input.Date, out date)) return BadRequest("'date' debe ser yyyy-MM-dd.");
+        try { await _activities.SetStepsAsync(date, input.Steps, ct); }
+        catch (ArgumentException ex) { return BadRequest(ex.Message); }
+        return await _activities.StepsOverviewAsync(7, ct);
+    }
+
     [HttpPost]
     public async Task<ActionResult<TrainingActivityDto>> Create(TrainingActivityInput input, CancellationToken ct)
     {
