@@ -1,8 +1,10 @@
-// Puente de Cloudflare Pages: lo que va a /api y /mcp se reenvía a la API de Compás en Supabase (Edge Function),
-// en el mismo dominio que la web para que la cookie de sesión funcione igual que antes.
+// Worker de Cloudflare: sirve la web (archivos estáticos de dist/) y reenvía /api y /mcp a la API de Compás en
+// Supabase (Edge Function), en el mismo dominio que la web para que la cookie de sesión funcione igual que antes.
 const API = "https://jpzsefiwlaptsuddotvz.supabase.co/functions/v1/compas-api";
 
-export async function forward(request: Request): Promise<Response> {
+interface Env { ASSETS: { fetch(req: Request): Promise<Response> } }
+
+async function forward(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const headers = new Headers(request.headers);
   headers.delete("host");
@@ -15,3 +17,11 @@ export async function forward(request: Request): Promise<Response> {
   out.headers.delete("access-control-allow-origin");
   return out;
 }
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/api/") || pathname === "/mcp" || pathname.startsWith("/mcp/")) return forward(request);
+    return env.ASSETS.fetch(request);
+  },
+};
