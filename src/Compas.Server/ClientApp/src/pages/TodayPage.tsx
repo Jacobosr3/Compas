@@ -152,6 +152,9 @@ export function TodayPage() {
   const budget = budgetFrom(time);
   // Proyectos del plan actual. Se descartan los que ya no existen para no acabar con un plan vacío.
   // Los proyectos completados (y archivados) no se ofrecen para planificar.
+  // Las tareas de proyectos en pausa no cuentan como pendientes ni se planifican.
+  const pausedIds = new Set((projects.data ?? []).filter((p) => p.status === "OnHold").map((p) => p.id));
+  const inboxItems = inbox.data?.filter((t) => t.projectId == null || !pausedIds.has(t.projectId));
   const plannableProjects = (projects.data ?? []).filter((p) => p.status === "Active");
   const planProjectIds = projects.data
     ? savedProjectIds.filter((id) => id === 0 || plannableProjects.some((p) => p.id === id))
@@ -284,8 +287,8 @@ export function TodayPage() {
           <NowCard
             entries={entries}
             loading={plan.status === "loading"}
-            pendingCount={inbox.data?.length ?? 0}
-            pendingMinutes={(inbox.data ?? []).reduce((sum, t) => sum + totalMinutes(t), 0)}
+            pendingCount={inboxItems?.length ?? 0}
+            pendingMinutes={(inboxItems ?? []).reduce((sum, t) => sum + totalMinutes(t), 0)}
             onGenerate={generatePlan}
             onReplan={() => setReplanning(true)}
             onClear={() => setClearing(true)}
@@ -345,12 +348,12 @@ export function TodayPage() {
 
           <div className="card glass">
             <h3>
-              Bandeja <span>{inbox.data ? `${inbox.data.length} pendientes` : "—"}</span>
+              Bandeja <span>{inboxItems ? `${inboxItems.length} pendientes` : "—"}</span>
             </h3>
-            {!inbox.data || inbox.data.length === 0 ? (
+            {!inboxItems || inboxItems.length === 0 ? (
               <div className="empty-mini">La bandeja está vacía.</div>
             ) : (
-              inbox.data.slice(0, 5).map((t) => (
+              inboxItems.slice(0, 5).map((t) => (
                 <div
                   key={t.id}
                   className="inbox-row clickable"
