@@ -63,6 +63,13 @@ const KNOWN: { name: string; category: ActivityCategory; focus: ActivityFocus }[
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 
+/** Lunes de la semana actual, yyyy-MM-dd. */
+function weekMonday(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return toDateInputValue(d);
+}
+
 function fmtDay(date: string): string {
   return new Date(date + "T00:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" });
 }
@@ -73,13 +80,13 @@ function fmtDay(date: string): string {
  */
 export function ActivitiesCard() {
   const today = toDateInputValue(new Date());
-  const from = toDateInputValue(new Date(Date.now() - 30 * 86400000));
+  const from = weekMonday();
   const list = useApiData(() => activitiesApi.list(from, today), []);
   const [editing, setEditing] = useState<TrainingActivityDto | "new" | null>(null);
   const [deleting, setDeleting] = useState<TrainingActivityDto | null>(null);
 
   const items = list.data ?? [];
-  const week = items.filter((a) => a.date > toDateInputValue(new Date(Date.now() - 7 * 86400000)));
+  const week = items;
   const weekMin = week.reduce((s, a) => s + a.durationMinutes, 0);
   const weekKcal = week.reduce((s, a) => s + a.calories, 0);
 
@@ -93,15 +100,16 @@ export function ActivitiesCard() {
       </h3>
       <p className="connector-help">
         Cardio, deportes, fuerza sin pesas… (las pesas ya llegan de Hevy). Sus kcal se suman a tu objetivo de comidas de ese día al momento, y la
-        revisión semanal los tiene en cuenta para los pesos de la semana siguiente.
+        revisión semanal los tiene en cuenta para los pesos de la semana siguiente. Solo se guardan los de esta semana: de las anteriores
+        quedan las kcal que sumaron a cada día.
       </p>
       {week.length > 0 && (
         <p className="activities-week">
-          Últimos 7 días: <b>{week.length}</b> {week.length === 1 ? "sesión" : "sesiones"} · <b>{weekMin}</b> min · <b>{Math.round(weekKcal)}</b> kcal
+          Esta semana: <b>{week.length}</b> {week.length === 1 ? "sesión" : "sesiones"} · <b>{weekMin}</b> min · <b>{Math.round(weekKcal)}</b> kcal
         </p>
       )}
       {list.status === "error" && <p className="connector-error">{list.error}</p>}
-      {list.status === "ok" && items.length === 0 && <p className="connector-help">Todavía no has apuntado ninguno en los últimos 30 días.</p>}
+      {list.status === "ok" && items.length === 0 && <p className="connector-help">Todavía no has apuntado ninguno esta semana.</p>}
       {items.length > 0 && (
         <ul className="activities-list">
           {items.map((a) => (
@@ -281,7 +289,7 @@ function ActivityModal({
             </div>
             <div className="field">
               <label htmlFor="ac-date">Día</label>
-              <input id="ac-date" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
+              <input id="ac-date" type="date" min={weekMonday()} max={today} value={date} onChange={(e) => setDate(e.target.value)} />
             </div>
             <div className="field">
               <label htmlFor="ac-min">Duración (min)</label>

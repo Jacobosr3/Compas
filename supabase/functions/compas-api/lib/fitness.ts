@@ -254,13 +254,30 @@ type Activity = { Id: number; Date: Date; Name: string; Category: string; Durati
 const activityDto = (a: Activity) => ({ id: a.Id, date: D(a.Date), name: a.Name, category: a.Category, durationMinutes: a.DurationMinutes,
   intensity: a.Intensity, bodyFocus: a.BodyFocus, distanceKm: a.DistanceKm, calories: a.Calories, caloriesManual: a.CaloriesManual, notes: a.Notes });
 
+/**
+ * Solo se guardan los otros entrenamientos de la semana actual (lunes a domingo). Los de semanas anteriores se pasan a
+ * "ActivityDayCalories", que conserva únicamente las kcal de cada día y los nombres (para las sugerencias).
+ */
+let lastArchive = 0;
+export async function archiveOldActivities() {
+  if (Date.now() - lastArchive < 10 * 60_000) return;
+  lastArchive = Date.now();
+  await sql`select compas_archive_activities()`;
+}
+
 export async function listActivities(uid: number, from: Date, to: Date) {
+  await archiveOldActivities();
   return (await sql<Activity[]>`select * from "TrainingActivities" where "UserId" = ${uid} and "Date" >= ${ts(from)} and "Date" <= ${ts(to)}
     order by "Date" desc, "Id" desc`).map(activityDto);
 }
 export async function knownNames(uid: number) {
-  const rows = await sql<{ Name: string; Category: string }[]>`select "Name", "Category" from "TrainingActivities" where "UserId" = ${uid}
-    order by "Date" desc, "Id" desc limit 300`;
+  await archiveOldActivities();
+  const rows = await sql<{ Name: string; Category: string }[]>`select "Name", "Category" from (
+      select "Name", "Category", "Date", "Id" as o from "TrainingActivities" where "UserId" = ${uid}
+      union all
+      select n."Name", n."Category", d."Date", -n.o from "ActivityDayCalories" d,
+        unnest(d."Names", d."Categories") with ordinality as n("Name", "Category", o) where d."UserId" = ${uid}
+    ) x order by "Date" desc, o desc limit 300`;
   const seen = new Set<string>();
   return rows.filter((r) => { const k = r.Name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
     .map((r) => ({ name: r.Name, category: r.Category }));
@@ -268,7 +285,12 @@ export async function knownNames(uid: number) {
 
 /** kcal de actividad por día (otros entrenamientos más los pasos), con sus nombres. */
 export async function caloriesByDay(uid: number, from: Date, to: Date) {
+  await archiveOldActivities();
   const result = new Map<number, { calories: number; names: string[] }>();
+  for (const d of await sql<{ Date: Date; Calories: number; Names: string[] }[]>`select "Date", "Calories", "Names" from "ActivityDayCalories"
+    where "UserId" = ${uid} and "Date" >= ${ts(from)} and "Date" <= ${ts(to)}`) {
+    result.set(key(d.Date), { calories: d.Calories, names: [...d.Names] });
+  }
   for (const a of await sql<{ Date: Date; Calories: number; Name: string }[]>`select "Date", "Calories", "Name" from "TrainingActivities"
     where "UserId" = ${uid} and "Date" >= ${ts(from)} and "Date" <= ${ts(to)} order by "Id"`) {
     const cur = result.get(key(a.Date)) ?? { calories: 0, names: [] };
@@ -354,8 +376,12 @@ async function applyActivity(uid: number, i: ActivityIn) {
   return { Date: date, Name: name, Category: i.category, DurationMinutes: i.durationMinutes, Intensity: i.intensity,
     BodyFocus: blank(i.bodyFocus) ? null : i.bodyFocus, DistanceKm: i.distanceKm, Notes: notes, Calories: calories, CaloriesManual: manual };
 }
+/** Lunes de la semana de ese día. */
+const weekStartMon = (d: Date) => addDays(d, -((d.getUTCDay() + 6) % 7));
+
 export async function createActivity(uid: number, i: ActivityIn) {
   const a = await applyActivity(uid, i);
+  if (a.Date < weekStartMon(today())) throw arg("Solo se pueden apuntar otros entrenamientos de esta semana (desde el lunes).");
   const [{ Id }] = await sql<{ Id: number }[]>`insert into "TrainingActivities" ${sql({ UserId: uid, ...a, Date: ts(a.Date), CreatedAt: ts(new Date()) })} returning "Id"`;
   return activityDto({ Id, ...a });
 }
@@ -363,6 +389,7 @@ export async function updateActivity(uid: number, id: number, i: ActivityIn) {
   const found = (await sql<{ Id: number }[]>`select "Id" from "TrainingActivities" where "UserId" = ${uid} and "Id" = ${id}`)[0];
   if (!found) return null;
   const a = await applyActivity(uid, i);
+  if (a.Date < weekStartMon(today())) throw arg("Solo se pueden apuntar otros entrenamientos de esta semana (desde el lunes).");
   await sql`update "TrainingActivities" set ${sql({ ...a, Date: ts(a.Date) })} where "Id" = ${id}`;
   return activityDto({ Id: id, ...a });
 }
