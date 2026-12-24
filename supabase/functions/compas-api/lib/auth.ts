@@ -45,7 +45,7 @@ export async function sha256Hex(value: string): Promise<string> {
   return Array.from(h, (x) => x.toString(16).padStart(2, "0")).join("").toUpperCase();
 }
 
-export const McpPrefix = "cmp_", QuickPrefix = "cmq_", ExpensePrefix = "cmf_";
+export const McpPrefix = "cmp_", QuickPrefix = "cmq_", ExpensePrefix = "cmf_", WidgetPrefix = "cmw_";
 
 /** Usuario dueño de un token con ese prefijo, o null. Actualiza "último uso" como mucho cada 5 minutos. */
 export async function resolveToken(token: string | null | undefined, prefix: string): Promise<number | null> {

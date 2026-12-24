@@ -8,7 +8,7 @@ import { today } from "../lib/time.ts";
 import * as hb from "../lib/habits.ts";
 import * as fit from "../lib/fitness.ts";
 import { parseBody, ReminderArgError, type SyncItem, syncReminders } from "../lib/reminders.ts";
-import { QuickPrefix } from "../lib/auth.ts";
+import { QuickPrefix, WidgetPrefix } from "../lib/auth.ts";
 import { fmtDate, fmtHm, localNow } from "../lib/time.ts";
 
 const UNAUTHORIZED = "Token del atajo no válido. Créalo en Perfil → Atajo de movimientos.";
@@ -167,6 +167,31 @@ export const quick = new Hono()
       if (e instanceof fit.ArgError) return text(e.message, 400);
       throw e;
     }
+  })
+  // Widgets del iPhone (Scriptable): solo lectura, con su propio token cmw_.
+  .get("/widget/kcal", async (c) => {
+    const u = await resolveToken(bearer(c), WidgetPrefix);
+    if (u === null) return unauthorized();
+    const day = today();
+    const s = await fit.nutritionSummary(u, day, day);
+    const eaten = s.days[0];
+    return Response.json({
+      date: s.to, calories: eaten?.calories ?? 0, targetCalories: s.targets.targetCalories,
+      proteinG: eaten?.proteinG ?? 0, proteinTargetG: s.targets.proteinTargetG,
+    });
+  })
+  .get("/widget/finance", async (c) => {
+    const u = await resolveToken(bearer(c), WidgetPrefix);
+    if (u === null) return unauthorized();
+    const accounts = (await f.listAccounts(u)).filter((a) => !a.isArchived);
+    const recent = await f.listTransactions(u, { to: fmtDate(today()), accountId: null, categoryId: null, limit: 6 });
+    return Response.json({
+      accounts: accounts.map((a) => ({ name: a.name, balanceCents: a.balanceCents, color: a.color })),
+      recent: recent.map((t) => ({
+        date: t.date, amountCents: t.amountCents, kind: t.kind,
+        label: t.note || t.categoryName || (t.kind === "transfer" ? "Transferencia" : "Sin categoría"),
+      })),
+    });
   })
   .post("/steps", async (c) => {
     const u = await authorize(c);

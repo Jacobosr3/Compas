@@ -1,7 +1,7 @@
 import { type Context, Hono } from "hono";
 import { B, type Body, ValidationError, json, noContent, notFound, query, readBody, text } from "../lib/http.ts";
 import type { Env } from "../lib/auth.ts";
-import { ExpensePrefix, QuickPrefix } from "../lib/auth.ts";
+import { ExpensePrefix, QuickPrefix, WidgetPrefix } from "../lib/auth.ts";
 import { addDays, today } from "../lib/time.ts";
 import { tryParseDate } from "../lib/finance.ts";
 import { GoogleError } from "../lib/google.ts";
@@ -209,6 +209,10 @@ export const workouts = new Hono<Env>()
     if (kind === "expense") {
       const { dto, value } = await f.createToken(uid(c), B.str(b, "name"), ExpensePrefix);
       return json({ token: dto, value, mcpUrl: "", quickMealUrl: null, quickExpenseUrl: `${base}/api/quick/expense` });
+    }
+    if (kind === "widget") {
+      const { dto, value } = await f.createToken(uid(c), B.str(b, "name"), WidgetPrefix);
+      return json({ token: dto, value, mcpUrl: "", quickMealUrl: null, quickExpenseUrl: null });
     }
     const { dto, value } = await f.createToken(uid(c), B.str(b, "name"));
     return json({ token: dto, value, mcpUrl: `${base}/mcp/${value}`, quickMealUrl: null, quickExpenseUrl: null });

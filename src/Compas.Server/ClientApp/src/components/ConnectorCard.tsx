@@ -5,6 +5,7 @@ import { useApiData } from "../hooks/useApiData";
 import { errorText } from "../utils/errors";
 import { ConfirmModal } from "./ConfirmModal";
 import { ExpenseShortcutSection } from "./ExpenseShortcutSection";
+import { WidgetSection } from "./WidgetSection";
 
 /** Tokens del conector MCP: la URL que se pega en Claude para que las automatizaciones lean y escriban en Compás. */
 export function ConnectorCard() {
@@ -139,6 +140,7 @@ export function ConnectorCard() {
       </div>
 
       <ExpenseShortcutSection onCreated={tokens.reload} />
+      <WidgetSection onCreated={tokens.reload} />
 
       {error && <p className="connector-error">{error}</p>}
 

@@ -182,6 +182,8 @@ export const tokensApi = {
   createQuick: (name: string) => api.post<CreatedApiTokenDto>("/api/tokens", { name, kind: "quick" }),
   /** Token del atajo de gastos (iPhone): solo permite apuntar gastos y leer nombres de categorías y cuentas. */
   createExpense: (name: string) => api.post<CreatedApiTokenDto>("/api/tokens", { name, kind: "expense" }),
+  /** Token de los widgets del iPhone: solo lectura (kcal de hoy, saldos y últimos movimientos). */
+  createWidget: (name: string) => api.post<CreatedApiTokenDto>("/api/tokens", { name, kind: "widget" }),
   revoke: (id: number) => api.delete<void>(`/api/tokens/${id}`),
 };
 
