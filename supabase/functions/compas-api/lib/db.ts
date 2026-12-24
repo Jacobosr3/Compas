@@ -30,3 +30,6 @@ export const ts = (d: Date) => sql.typed(d, 1114);
 export const tsn = (d: Date | null | undefined) => (d ? sql.typed(d, 1114) : null);
 
 export type Sql = typeof sql;
+/** Trozo de SQL para componer consultas (sql`...` vacío o con condiciones). */
+// deno-lint-ignore no-explicit-any
+export type Frag = any;

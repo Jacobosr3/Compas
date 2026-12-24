@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { BadDate, fmt } from "./time.ts";
+import { BadDate, fmt, parseDate, parseDateLocal, parseDateOnly } from "./time.ts";
 
 /** JSON como lo escribía ASP.NET: camelCase (ya lo es) y fechas sin zona (2026-12-23T10:00:00). */
 export function stringify(data: unknown): string {
@@ -95,6 +95,20 @@ export const B = {
     if (!Number.isInteger(n)) throw new ValidationError({ [k]: [`The JSON value could not be converted to System.Int32.`] });
     return n;
   },
+  date(b: Body, k: string): Date | null {
+    try { return parseDate(b.raw(k)); } catch { throw new ValidationError({ [k]: [`The JSON value could not be converted to System.DateTime.`] }); }
+  },
+  reqDate(b: Body, k: string): Date {
+    const d = B.date(b, k);
+    if (!d) throw new ValidationError({ [k]: [`The JSON value could not be converted to System.DateTime.`] });
+    return d;
+  },
+  dateLocal(b: Body, k: string): Date | null {
+    try { return parseDateLocal(b.raw(k)); } catch { throw new ValidationError({ [k]: [`The JSON value could not be converted to System.DateTime.`] }); }
+  },
+  /** Entero no anulable de C#: si falta vale 0. */
+  int0(b: Body, k: string): number { return B.int(b, k) ?? 0; },
+  bool0(b: Body, k: string): boolean { return B.bool(b, k) ?? false; },
   bool(b: Body, k: string): boolean | null {
     const v = b.raw(k);
     if (v === null || v === undefined) return null;
@@ -117,6 +131,29 @@ export function idParam(c: Context, name = "id"): number {
   const v = c.req.param(name) ?? "";
   if (!/^-?\d+$/.test(v)) throw fail(404);
   return Number(v);
+}
+
+/** Todos los valores de un parámetro repetido (?ids=1&ids=2) como enteros; uno no válido → 400. */
+export function queryInts(c: Context, name: string): number[] {
+  const url = new URL(c.req.url);
+  const out: number[] = [];
+  for (const [k, v] of url.searchParams) {
+    if (k.toLowerCase() !== name.toLowerCase()) continue;
+    if (!/^\s*-?\d+\s*$/.test(v)) throw new ValidationError({ [name]: [`The value '${v}' is not valid.`] });
+    out.push(Number(v));
+  }
+  return out;
+}
+export function queryInt(c: Context, name: string): number | null {
+  const v = query(c, name);
+  if (v === undefined || v === "") return null;
+  if (!/^\s*-?\d+\s*$/.test(v)) throw new ValidationError({ [name]: [`The value '${v}' is not valid.`] });
+  return Number(v);
+}
+export function queryDate(c: Context, name: string): Date | null {
+  const v = query(c, name);
+  if (v === undefined || v === "") return null;
+  try { return parseDateOnly(v); } catch { throw new ValidationError({ [name]: [`The value '${v}' is not valid.`] }); }
 }
 
 /** Parámetro de consulta (?x=) sin distinguir mayúsculas, como el model binding de ASP.NET. */

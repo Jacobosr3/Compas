@@ -3,6 +3,9 @@ import { type Env, requireUser } from "./lib/auth.ts";
 import { errorResponse, json, problem } from "./lib/http.ts";
 import { auth } from "./routes/auth.ts";
 import { projects } from "./routes/projects.ts";
+import { workitems } from "./routes/workitems.ts";
+import { calendar } from "./routes/calendar.ts";
+import { planner } from "./routes/planner.ts";
 
 export const app = new Hono<Env>();
 
@@ -25,6 +28,9 @@ app.route("/api/auth", auth);
 // Todo lo demás exige sesión
 app.use("/api/*", requireUser);
 app.route("/api/projects", projects);
+app.route("/api/workitems", workitems);
+app.route("/api/calendarevents", calendar);
+app.route("/api/planner", planner);
 
 app.notFound(() => problem(404));
 app.onError((e) => {

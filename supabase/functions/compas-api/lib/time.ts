@@ -65,26 +65,39 @@ export const fmtDate = (d: Date) => fmt(d).slice(0, 10);
 export const fmtHm = (d: Date) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 
 /**
- * Lee una fecha como la lee ASP.NET al recibir JSON: con zona (Z o +01:00) se pasa a la hora de Madrid
- * (DateTime Local, como hacía el servidor con TZ=Europe/Madrid); sin zona se queda tal cual.
+ * Lee una fecha como System.Text.Json en ASP.NET: sin zona → tal cual (Unspecified); con "Z" → hora UTC tal cual
+ * (Kind Utc; utc = true); con desfase (+01:00) → convertida a la hora de Madrid (Kind Local, como el servidor .NET).
  */
-export function parseDate(v: unknown): Date | null {
-  if (v === null || v === undefined || v === "") return null;
-  if (v instanceof Date) return v;
-  const s = String(v).trim();
+export function parseDateKind(v: unknown): { d: Date; utc: boolean } | null {
+  if (v === null || v === undefined) return null;
+  if (v instanceof Date) return { d: v, utc: false };
+  if (typeof v !== "string") throw new BadDate(String(v));
+  const s = v.trim();
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,7}))?)?)?(Z|[+-]\d{2}:?\d{2})?$/i.exec(s);
   if (!m) throw new BadDate(s);
   const [, y, mo, da, hh = "0", mi = "0", ss = "0", frac = "", zone] = m;
-  const ms = frac ? Math.floor(Number(("0." + frac)) * 1000) : 0;
+  const ms = frac ? Math.floor(Number("0." + frac) * 1000) : 0;
   const naive = new Date(Date.UTC(+y, +mo - 1, +da, +hh, +mi, +ss, ms));
-  if (Number.isNaN(naive.getTime())) throw new BadDate(s);
-  if (!zone) return naive;
-  let offsetMin = 0;
-  if (zone.toUpperCase() !== "Z") {
-    const z = zone.replace(":", "");
-    offsetMin = (z[0] === "-" ? -1 : 1) * (Number(z.slice(1, 3)) * 60 + Number(z.slice(3, 5)));
-  }
-  return toLocal(new Date(naive.getTime() - offsetMin * 60_000));
+  if (Number.isNaN(naive.getTime()) || naive.getUTCDate() !== +da) throw new BadDate(s);
+  if (!zone) return { d: naive, utc: false };
+  if (zone.toUpperCase() === "Z") return { d: naive, utc: true };
+  const z = zone.replace(":", "");
+  const offsetMin = (z[0] === "-" ? -1 : 1) * (Number(z.slice(1, 3)) * 60 + Number(z.slice(3, 5)));
+  return { d: toLocal(new Date(naive.getTime() - offsetMin * 60_000)), utc: false };
+}
+export const parseDate = (v: unknown) => parseDateKind(v)?.d ?? null;
+/** Como el ToLocal() de los controladores .NET: una hora UTC ("...Z") se pasa a la hora de Madrid. */
+export function parseDateLocal(v: unknown): Date | null {
+  const r = parseDateKind(v);
+  return r ? (r.utc ? toLocal(r.d) : r.d) : null;
+}
+/** DateOnly de la URL (yyyy-MM-dd). */
+export function parseDateOnly(v: string): Date {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v.trim());
+  if (!m) throw new BadDate(v);
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (d.getUTCDate() !== +m[3]) throw new BadDate(v);
+  return d;
 }
 
 /** "HH:mm" o "HH:mm:ss" → minutos desde medianoche; null si no es válida. */
