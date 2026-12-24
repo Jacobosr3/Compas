@@ -41,6 +41,11 @@ function norm(v: unknown, key = ""): unknown {
     return Object.fromEntries(Object.keys(o).sort().map((k) => [k, norm(o[k], k)]));
   }
   if (typeof v === "string") {
+    if (/^[\[{]/.test(v.trim())) {
+      // Texto que es JSON (resultados del conector MCP): se compara ya leído, sin depender de cómo se escapan los acentos.
+      const nl = v.indexOf("\n"), head = nl < 0 ? v : v.slice(0, nl);
+      try { const parsed = norm(JSON.parse(head)); return nl < 0 ? parsed : [parsed, v.slice(nl)]; } catch { /* no es JSON */ }
+    }
     const m = DT.exec(v);
     if (m) return /createdAt|updatedAt|lastUsedAt|lastLoginAt|generatedAt|syncedAt|syncAt|connectedAt|analyzedAt|confirmedAt|sentAt/i.test(key) ? "<ts>" : m[1] + (m[2] ? m[2].slice(0, 3) : ":00");
   }

@@ -11,6 +11,8 @@ import { finance } from "./routes/finance.ts";
 import { quick } from "./routes/quick.ts";
 import { goals, habits } from "./routes/habits.ts";
 import { activities, meals, profile, workouts } from "./routes/fitness.ts";
+import { cron, pushRoutes, reminders } from "./routes/notify.ts";
+import { mcp } from "./routes/mcp.ts";
 
 export const app = new Hono<Env>();
 
@@ -31,6 +33,8 @@ app.get("/healthz", (c) => c.text("ok"));
 app.route("/api/auth", auth);
 app.route("/api", googlePublic);
 app.route("/api/quick", quick);
+app.route("/api/cron", cron);
+app.route("/mcp", mcp);
 
 // Todo lo demás exige sesión
 app.use("/api/*", requireUser);
@@ -45,6 +49,8 @@ app.route("/api/goals", goals);
 app.route("/api/profile", profile);
 app.route("/api/meals", meals);
 app.route("/api/activities", activities);
+app.route("/api/push", pushRoutes);
+app.route("/api/reminders", reminders);
 app.route("/api", workouts);
 
 app.notFound(() => problem(404));

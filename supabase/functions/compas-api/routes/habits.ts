@@ -21,6 +21,10 @@ function idOf(c: Context) {
   return /^-?\d+$/.test(v) ? Number(v) : null;
 }
 function strList(b: Body, k: string): string[] | null {
+  const raw = b.raw(k);
+  if (raw !== null && raw !== undefined && !Array.isArray(raw)) {
+    throw new ValidationError({ [`$.${k}`]: ["The JSON value could not be converted to System.Collections.Generic.List`1[System.String]."], input: ["The input field is required."] });
+  }
   const l = b.list(k);
   if (l === null) return null;
   return l.map((x) => {

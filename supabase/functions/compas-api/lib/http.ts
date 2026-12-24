@@ -17,7 +17,7 @@ export const text = (body: string, status: number) =>
 
 export const noContent = () => new Response(null, { status: 204 });
 
-const titles: Record<number, string> = { 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 409: "Conflict" };
+const titles: Record<number, string> = { 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict" };
 /** Respuesta "problem details" como NotFound(), Unauthorized()… de ASP.NET sin mensaje. */
 export const problem = (status: number) =>
   json({ type: `https://tools.ietf.org/html/rfc9110`, title: titles[status] ?? "Error", status }, status, {

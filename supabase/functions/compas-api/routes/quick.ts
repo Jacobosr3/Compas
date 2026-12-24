@@ -7,6 +7,7 @@ import { tryParseDate } from "../lib/finance.ts";
 import { today } from "../lib/time.ts";
 import * as hb from "../lib/habits.ts";
 import * as fit from "../lib/fitness.ts";
+import { parseBody, ReminderArgError, type SyncItem, syncReminders } from "../lib/reminders.ts";
 import { QuickPrefix } from "../lib/auth.ts";
 import { fmtDate, fmtHm, localNow } from "../lib/time.ts";
 
@@ -187,6 +188,27 @@ export const quick = new Hono()
       return text(await fit.setSteps(u, date, steps), 200);
     } catch (e) {
       if (e instanceof fit.ArgError) return text(e.message, 400);
+      throw e;
+    }
+  })
+  .post("/reminders", async (c) => {
+    const u = await authorize(c);
+    if (u === null) {
+      return new Response("Token del atajo no válido. Créalo en Perfil → Atajo de movimientos.",
+        { status: 401, headers: { "content-type": "text/plain; charset=utf-8", "www-authenticate": "Bearer" } });
+    }
+    if (Number(c.req.header("content-length") ?? "0") > 1024 * 1024) return text("El cuerpo es demasiado grande.", 413);
+    let items: SyncItem[];
+    try {
+      const ct = (c.req.header("content-type") ?? "").toLowerCase();
+      if (ct.startsWith("application/x-www-form-urlencoded") || ct.startsWith("multipart/form-data")) {
+        const form = await c.req.parseBody();
+        const t = typeof form["text"] === "string" ? form["text"] as string : "";
+        items = parseBody(t.length > 0 ? t : typeof form["texto"] === "string" ? form["texto"] as string : "");
+      } else items = parseBody(await c.req.text());
+      return text(await syncReminders(u, items), 200);
+    } catch (e) {
+      if (e instanceof ReminderArgError || e instanceof SyntaxError) return text("No se pudieron leer los recordatorios: " + (e as Error).message, 400);
       throw e;
     }
   });

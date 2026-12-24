@@ -13,3 +13,7 @@ done
 for d in compas_net compas_deno; do
   psql -q -h /tmp -p 5433 -U postgres -d $d -c "insert into \"ApiTokens\" (\"UserId\", \"Name\", \"TokenHash\", \"Prefix\", \"CreatedAt\") values (1, 'Comida', '53A7F33D54B831E42F5978E73D638FA21E744099911B74D9597CB57EBCBDA3CC', 'cmq_prue', now())"
 done
+# Token del conector MCP (cmp_prueba123).
+for d in compas_net compas_deno; do
+  psql -q -h /tmp -p 5433 -U postgres -d $d -c "insert into \"ApiTokens\" (\"UserId\", \"Name\", \"TokenHash\", \"Prefix\", \"CreatedAt\") values (1, 'Claude', '26B386FAE1ECEE615C439CC4029521E23B803AB3E2252ACDE232F90D1D2CD88E', 'cmp_prue', now())"
+done
