@@ -9,6 +9,7 @@ import { planner } from "./routes/planner.ts";
 import { google, googlePublic } from "./routes/google.ts";
 import { finance } from "./routes/finance.ts";
 import { quick } from "./routes/quick.ts";
+import { goals, habits } from "./routes/habits.ts";
 
 export const app = new Hono<Env>();
 
@@ -38,6 +39,8 @@ app.route("/api/calendarevents", calendar);
 app.route("/api/planner", planner);
 app.route("/api/google", google);
 app.route("/api/finance", finance);
+app.route("/api/habits", habits);
+app.route("/api/goals", goals);
 
 app.notFound(() => problem(404));
 app.onError((e) => {

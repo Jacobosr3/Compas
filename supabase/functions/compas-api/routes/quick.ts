@@ -3,6 +3,7 @@ import { type Context, Hono } from "hono";
 import { bearer, ExpensePrefix, rateLimit, resolveToken } from "../lib/auth.ts";
 import { text } from "../lib/http.ts";
 import * as f from "../lib/finance.ts";
+import * as hb from "../lib/habits.ts";
 
 const UNAUTHORIZED = "Token del atajo no válido. Créalo en Perfil → Atajo de movimientos.";
 async function authorize(c: Context): Promise<number | null> {
@@ -99,6 +100,33 @@ export const quick = new Hono()
       return text(await f.quickSetLastCategory(u, category), 200);
     } catch (e) {
       if (e instanceof f.ArgError) return text(e.message, 400);
+      throw e;
+    }
+  })
+  .get("/habit/list", async (c) => {
+    const u = await authorize(c);
+    if (u === null) return unauthorized();
+    const names = await hb.habitNames(u);
+    return names.length === 0 ? text("Todavía no tienes hábitos. Créalos en Fitness → Hábitos.", 400) : text(names.join("\n"), 200);
+  })
+  .post("/habit", async (c) => {
+    const u = await authorize(c);
+    if (u === null) return unauthorized();
+    let m: Map<string, string | null>;
+    try { m = await fields(c); } catch (e) { if (e instanceof BadJson) return text("El cuerpo no es un JSON válido.", 400); throw e; }
+    const name = m.get("habit") ?? m.get("habito") ?? m.get("hábito") ?? null;
+    const raw = m.get("amount") ?? m.get("cantidad") ?? null;
+    let amount: number | null = null;
+    if (raw !== null && raw.trim() !== "") {
+      const n = /-?\d+(?:[.,]\d+)?/.exec(raw);
+      if (!n) return text(`Cantidad no válida: «${raw}».`, 400);
+      const d = Number(n[0].replace(",", "."));
+      amount = Math.sign(d) * Math.round(Math.abs(d));
+    }
+    try {
+      return text(await hb.quickAdd(u, name, amount), 200);
+    } catch (e) {
+      if (e instanceof hb.ArgError) return text(e.message, 400);
       throw e;
     }
   });
