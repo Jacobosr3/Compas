@@ -213,16 +213,24 @@ export const quick = new Hono()
     }
   });
 
-/** «8432», «8.432», «8,432», «8 432» o «8432,6» → 8432 / 8433. */
-export function parseSteps(raw: string): number | null {
-  const m = /\d[\d.,\s]*/.exec(raw);
+/** Un número de pasos: «8432», «8.432», «8,432», «8 432» o «8432,6» → 8432 / 8433. */
+function parseOne(raw: string): number | null {
+  const m = /\d(?:[\d.,]|[ \u00a0\u202f](?=\d{3}\b))*/.exec(raw);
   if (!m) return null;
-  let s = m[0].trim().replace(/\s/g, "");
+  let s = m[0].replace(/[ \u00a0\u202f]/g, "");
   const last = Math.max(s.lastIndexOf("."), s.lastIndexOf(","));
   if (last >= 0 && s.length - last - 1 !== 3) s = s.slice(0, last).replace(/[.,]/g, "") + "." + s.slice(last + 1);
   else s = s.replace(/[.,]/g, "");
   const v = Number(s);
   return Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
+}
+/**
+ * Pasos que manda el atajo. Si llega una lista (un valor por línea, p. ej. «Muestras de salud» agrupadas por día con
+ * huecos rellenados a 0), se suman sus valores en vez de pegar los dígitos.
+ */
+export function parseSteps(raw: string): number | null {
+  const values = raw.split(/[\r\n]+/).map(parseOne).filter((v): v is number => v !== null);
+  return values.length === 0 ? null : values.reduce((a, b) => a + b, 0);
 }
 function parseQuickDate(s: string): Date | null {
   if (s.length >= 10) { const d = tryParseDate(s.slice(0, 10)); if (d) return d; }
