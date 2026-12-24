@@ -71,11 +71,17 @@ export async function readBody(c: Context): Promise<Body> {
 
 /** Valores tipados de un cuerpo. Los "req*" exigen el campo (como un string no anulable en C#). */
 export const B = {
+  wrap: (o: unknown) => wrap(o),
   str(b: Body, k: string): string | null {
     const v = b.raw(k);
     if (v === null || v === undefined) return null;
     if (typeof v !== "string") throw new ValidationError({ [k]: [`The JSON value could not be converted to System.String.`] });
     return v;
+  },
+  /** Exige varios campos de texto a la vez (como la validación de ASP.NET, que los informa todos juntos). */
+  need(b: Body, ...keys: string[]) {
+    const missing = keys.filter((k) => b.raw(k) === null || b.raw(k) === undefined);
+    if (missing.length) throw new ValidationError(Object.fromEntries(missing.map((k) => [cap(k), [`The ${cap(k)} field is required.`]])));
   },
   reqStr(b: Body, k: string): string {
     const v = B.str(b, k);

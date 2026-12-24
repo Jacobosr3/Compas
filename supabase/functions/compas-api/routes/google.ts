@@ -40,7 +40,7 @@ async function signInWithGoogle(r: g.GoogleSignIn) {
 
 /** Rutas que no exigen sesión: empezar el inicio de sesión con Google y la vuelta desde Google. */
 export const googlePublic = new Hono<Env>()
-  .post("/auth/google", rateLimit("oauth", 20), async (c) => {
+  .post("/auth/google", rateLimit("oauth", 30), async (c) => {
     const b = await readBody(c);
     try {
       return json({ url: await g.buildAuthUrl(B.str(b, "returnUrl"), "SignIn", B.bool(b, "remember") ?? true) });

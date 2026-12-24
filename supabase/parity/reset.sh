@@ -5,3 +5,7 @@ for d in compas_net compas_deno; do
     select string_agg(format('%I', tablename), ', ') into t from pg_tables where schemaname = 'public';
     execute 'truncate ' || t || ' restart identity cascade'; end \$\$;"
 done
+# Token del atajo de movimientos (cmf_prueba123) para el usuario 1, que crean las pruebas.
+for d in compas_net compas_deno; do
+  psql -q -h /tmp -p 5433 -U postgres -d $d -c "insert into \"ApiTokens\" (\"UserId\", \"Name\", \"TokenHash\", \"Prefix\", \"CreatedAt\") values (1, 'Atajo', '5995690317815362CD2746D3F41B7ED20B0EF3F8ADF555CE2E5F78E549299FC9', 'cmf_prueba', now())"
+done

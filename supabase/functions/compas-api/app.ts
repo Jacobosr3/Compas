@@ -7,6 +7,8 @@ import { workitems } from "./routes/workitems.ts";
 import { calendar } from "./routes/calendar.ts";
 import { planner } from "./routes/planner.ts";
 import { google, googlePublic } from "./routes/google.ts";
+import { finance } from "./routes/finance.ts";
+import { quick } from "./routes/quick.ts";
 
 export const app = new Hono<Env>();
 
@@ -26,6 +28,7 @@ app.get("/healthz", (c) => c.text("ok"));
 // Rutas sin sesión
 app.route("/api/auth", auth);
 app.route("/api", googlePublic);
+app.route("/api/quick", quick);
 
 // Todo lo demás exige sesión
 app.use("/api/*", requireUser);
@@ -34,6 +37,7 @@ app.route("/api/workitems", workitems);
 app.route("/api/calendarevents", calendar);
 app.route("/api/planner", planner);
 app.route("/api/google", google);
+app.route("/api/finance", finance);
 
 app.notFound(() => problem(404));
 app.onError((e) => {
