@@ -160,7 +160,8 @@ export async function generate(uid: number, date: Date, effectiveStart: Date, o:
   const pending = await sql<Task[]>`
     select w."Id", w."Title", w."ProjectId", p."Name" as "ProjectName", w."Priority", w."EstimatedMinutes", w."DueDate", w."Status"
     from "WorkItems" w left join "Projects" p on p."Id" = w."ProjectId" and p."UserId" = ${uid}
-    where w."UserId" = ${uid} and w."ParentId" is null and w."Status" in ('Pending', 'Scheduled') order by w."Id"`;
+    where w."UserId" = ${uid} and w."ParentId" is null and w."Status" in ('Pending', 'Scheduled')
+      and coalesce(p."Status", 'Active') <> 'OnHold' order by w."Id"`;
 
   const blocks: Block[] = [];
   let remaining = o.projectIds && o.projectIds.length ? pending.filter((t) => o.projectIds!.includes(t.ProjectId ?? 0)) : [...pending];

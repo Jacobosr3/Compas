@@ -152,7 +152,7 @@ export function TodayPage() {
   const budget = budgetFrom(time);
   // Proyectos del plan actual. Se descartan los que ya no existen para no acabar con un plan vacío.
   // Los proyectos completados (y archivados) no se ofrecen para planificar.
-  const plannableProjects = (projects.data ?? []).filter((p) => p.status !== "Completed" && p.status !== "Archived");
+  const plannableProjects = (projects.data ?? []).filter((p) => p.status === "Active");
   const planProjectIds = projects.data
     ? savedProjectIds.filter((id) => id === 0 || plannableProjects.some((p) => p.id === id))
     : savedProjectIds;

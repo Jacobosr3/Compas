@@ -207,10 +207,14 @@ export function ProjectsPage() {
   const orphan = allTasks.filter((t) => t.projectId == null);
   const selectedProject = typeof scope === "number" ? projectList.find((p) => p.id === scope) ?? null : null;
 
-  const scoped = allTasks.filter((t) => (scope === "all" ? true : scope === "none" ? t.projectId == null : t.projectId === scope));
+  // En «Todas» no salen las tareas de los proyectos en pausa (siguen dentro de su proyecto).
+  const paused = new Set(projectList.filter((p) => p.status === "OnHold").map((p) => p.id));
+  const activeTasks = allTasks.filter((t) => t.projectId == null || !paused.has(t.projectId));
+  const scoped = allTasks.filter((t) =>
+    scope === "all" ? t.projectId == null || !paused.has(t.projectId) : scope === "none" ? t.projectId == null : t.projectId === scope,
+  );
   const visible = filter !== "all" ? scoped.filter((t) => t.status === filter) : scoped;
   const count = (st: WorkItemStatus) => scoped.filter((t) => t.status === st).length;
-  const done = allTasks.filter((t) => !isOpen(t)).length;
 
   function select(next: Scope) {
     setParams(next === "all" ? {} : { ver: scopeParam(next) }, { replace: true });
@@ -241,8 +245,8 @@ export function ProjectsPage() {
           label="Todas"
           color="#6366f1"
           variant="all"
-          percent={allTasks.length ? (done / allTasks.length) * 100 : 0}
-          open={allTasks.filter(isOpen).length}
+          percent={activeTasks.length ? (activeTasks.filter((t) => !isOpen(t)).length / activeTasks.length) * 100 : 0}
+          open={activeTasks.filter(isOpen).length}
           selected={scope === "all"}
           onClick={() => select("all")}
         />
