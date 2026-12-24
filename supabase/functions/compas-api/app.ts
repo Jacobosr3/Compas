@@ -1,0 +1,35 @@
+import { Hono } from "hono";
+import { type Env, requireUser } from "./lib/auth.ts";
+import { errorResponse, json, problem } from "./lib/http.ts";
+import { auth } from "./routes/auth.ts";
+import { projects } from "./routes/projects.ts";
+
+export const app = new Hono<Env>();
+
+// Las cookies de sesión apuntadas durante la petición se añaden a la respuesta, sea cual sea.
+app.use("*", async (c, next) => {
+  await next();
+  const list = c.get("setCookies");
+  if (list?.length) {
+    const res = new Response(c.res.body, c.res);
+    for (const v of list) res.headers.append("set-cookie", v);
+    c.res = res;
+  }
+});
+
+app.get("/healthz", (c) => c.text("ok"));
+
+// Rutas sin sesión
+app.route("/api/auth", auth);
+
+// Todo lo demás exige sesión
+app.use("/api/*", requireUser);
+app.route("/api/projects", projects);
+
+app.notFound(() => problem(404));
+app.onError((e) => {
+  const r = errorResponse(e);
+  if (r) return r;
+  console.error(e);
+  return json({ title: "Error interno", status: 500 }, 500);
+});
