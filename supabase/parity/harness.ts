@@ -1,18 +1,21 @@
 // Compara la API .NET (referencia) con la API nueva: mismas peticiones, cada una con su base de datos idéntica.
 // Uso: deno run -A supabase/parity/harness.ts <escenario.ts> [...]
-export type Step = { m: string; p: string; b?: unknown; h?: Record<string, string>; raw?: boolean; note?: string; skipBody?: boolean };
+export type Ctx = Record<string, unknown>;
+export type Step = { m: string; p: string | ((ctx: Ctx) => string); save?: string; b?: unknown; h?: Record<string, string>; raw?: boolean; note?: string; skipBody?: boolean };
 
 const NET = Deno.env.get("NET_URL") ?? "http://localhost:5080";
 const NEW = Deno.env.get("NEW_URL") ?? "http://localhost:8000";
 
 class Client {
   cookies = new Map<string, string>();
+  ctx: Ctx = {};
   constructor(public base: string) {}
   async send(s: Step) {
+    const path = typeof s.p === "function" ? s.p(this.ctx) : s.p;
     const headers: Record<string, string> = { ...(s.h ?? {}) };
     if (s.b !== undefined && !s.raw) headers["content-type"] = "application/json";
     if (this.cookies.size) headers["cookie"] = [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
-    const res = await fetch(this.base + s.p, { method: s.m, headers, body: s.b === undefined ? undefined : s.raw ? (s.b as BodyInit) : JSON.stringify(s.b), redirect: "manual" });
+    const res = await fetch(this.base + path, { method: s.m, headers, body: s.b === undefined ? undefined : s.raw ? (s.b as BodyInit) : JSON.stringify(s.b), redirect: "manual" });
     for (const sc of res.headers.getSetCookie()) {
       const [kv] = sc.split(";");
       const i = kv.indexOf("=");
@@ -23,6 +26,7 @@ class Client {
     const body = await res.text();
     let parsed: unknown = body;
     if (ct.includes("json") && body) try { parsed = JSON.parse(body); } catch { /* texto */ }
+    if (s.save) this.ctx[s.save] = parsed;
     return { status: res.status, ct, body: parsed, location: res.headers.get("location") };
   }
 }
@@ -63,9 +67,11 @@ export async function run(name: string, steps: Step[]) {
     const problems: string[] = [];
     if (a.status !== b.status) problems.push(`estado .NET=${a.status} nueva=${b.status}`);
     if (!s.skipBody) problems.push(...diff(norm(a.body), norm(b.body)));
+    const loc = (l: string | null) => l && l.replace(/([?&])state=[^&]*/, "$1state=<state>").replace(/^https?:\/\/localhost:5080/, "");
+    if (loc(a.location) !== loc(b.location)) problems.push(`location .NET=${a.location} nueva=${b.location}`);
     if (problems.length) {
       fails++;
-      console.log(`✗ [${name} #${i}] ${s.m} ${s.p}${s.note ? " (" + s.note + ")" : ""}\n   ` + problems.join("\n   "));
+      console.log(`✗ [${name} #${i}] ${s.m} ${typeof s.p === "string" ? s.p : "(dinámica)"}${s.note ? " (" + s.note + ")" : ""}\n   ` + problems.join("\n   "));
     }
   }
   console.log(`${fails ? "✗" : "✓"} ${name}: ${steps.length - fails}/${steps.length} iguales`);

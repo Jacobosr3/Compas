@@ -1,0 +1,63 @@
+import type { Ctx, Step } from "./harness.ts";
+import { login } from "./login.ts";
+const state = (ctx: Ctx, k: string) => new URL((ctx[k] as { url: string }).url).searchParams.get("state");
+const back = "http://localhost:5174/agenda?x=1";
+const ev = (title: string, start: string, end: string, extra = {}) =>
+  ({ m: "POST", p: "/api/calendarevents", b: { title, startTime: start, endTime: end, isAllDay: false, ...extra } }) as Step;
+export const steps: Step[] = [
+  { m: "GET", p: "/api/auth/status" },
+  { m: "GET", p: "/api/google/callback?code=x&state=basura" },
+  ...login,
+  { m: "GET", p: "/api/google/status" },
+  { m: "POST", p: "/api/google/sync" },
+  { m: "POST", p: "/api/google/refresh" },
+  ev("Local", "2027-01-05T18:00:00", "2027-01-05T19:00:00"),
+  { m: "GET", p: "/api/calendarevents/1" },
+  // Conectar
+  { m: "POST", p: "/api/google/connect", b: { returnUrl: back }, save: "c1", skipBody: true },
+  { m: "GET", p: (c) => `/api/google/callback?error=access_denied&state=${state(c, "c1")}` },
+  { m: "POST", p: "/api/google/connect", b: { returnUrl: "https://malo.example/x" }, save: "c2", skipBody: true },
+  { m: "GET", p: (c) => `/api/google/callback?code=malo&state=${state(c, "c2")}` },
+  { m: "POST", p: "/api/google/connect", b: { returnUrl: back }, save: "c3", skipBody: true },
+  { m: "GET", p: (c) => `/api/google/callback?code=bueno&state=${state(c, "c3")}` },
+  { m: "GET", p: "/api/google/status" },
+  { m: "GET", p: "/api/calendarevents?from=2027-01-01&to=2027-01-31" },
+  { m: "PUT", p: "/api/google/calendars", b: { calendarIds: ["a@b.com", "festivos", "trabajo"] } },
+  { m: "GET", p: "/api/calendarevents?from=2027-01-01&to=2027-01-31" },
+  { m: "PUT", p: "/api/google/target", b: { calendarId: "festivos" } },
+  { m: "PUT", p: "/api/google/target", b: { calendarId: "nada" } },
+  { m: "PUT", p: "/api/google/target", b: { calendarId: "trabajo" } },
+  { m: "GET", p: "/api/google/status" },
+  // Escritura
+  ev("Nuevo", "2027-01-12T10:00:00", "2027-01-12T11:00:00", { notes: "hola" }),
+  ev("En principal", "2027-01-13T10:00:00", "2027-01-13T11:00:00", { calendarId: "a@b.com" }),
+  ev("Solo Compás", "2027-01-14T10:00:00", "2027-01-14T11:00:00", { calendarId: "" }),
+  ev("En festivos", "2027-01-15T10:00:00", "2027-01-15T11:00:00", { calendarId: "festivos" }),
+  { m: "POST", p: "/api/calendarevents", b: { title: "Todo el día", startTime: "2027-01-16T00:00:00", endTime: "2027-01-16T00:00:00", isAllDay: true } },
+  { m: "GET", p: "/api/google/status" },
+  { m: "GET", p: "/api/calendarevents?from=2027-01-01&to=2027-01-31" },
+  { m: "PUT", p: "/api/calendarevents/2", b: { title: "Dentista (movido)", startTime: "2027-01-05T11:00:00", endTime: "2027-01-05T11:45:00", isAllDay: false, notes: "no" } },
+  { m: "PUT", p: "/api/calendarevents/7", b: { title: "Nuevo 2", startTime: "2027-01-12T12:00:00", endTime: "2027-01-12T13:00:00", isAllDay: false, notes: "n2", calendarId: "a@b.com" } },
+  { m: "PUT", p: "/api/calendarevents/7", b: { title: "Nuevo 3", startTime: "2027-01-12T12:00:00", endTime: "2027-01-12T13:00:00", isAllDay: false, calendarId: "festivos" } },
+  { m: "PUT", p: "/api/calendarevents/1", b: { title: "Local 2", startTime: "2027-01-05T18:00:00", endTime: "2027-01-05T19:00:00", isAllDay: false, calendarId: "trabajo" } },
+  { m: "GET", p: "/api/calendarevents?from=2027-01-01&to=2027-01-31" },
+  { m: "DELETE", p: "/api/calendarevents/8" },
+  { m: "DELETE", p: "/api/calendarevents/4" },
+  { m: "POST", p: "/api/google/sync" },
+  { m: "GET", p: "/api/calendarevents?from=2027-01-01&to=2027-01-31" },
+  { m: "PUT", p: "/api/google/calendars", b: { calendarIds: ["a@b.com"] } },
+  { m: "GET", p: "/api/calendarevents?from=2027-01-01&to=2027-01-31" },
+  { m: "POST", p: "/api/google/calendars/refresh" },
+  { m: "POST", p: "/api/planner/generate?date=2027-01-05" },
+  // Desconectar y entrar con Google
+  { m: "DELETE", p: "/api/google" },
+  { m: "GET", p: "/api/calendarevents?from=2027-01-01&to=2027-01-31" },
+  { m: "POST", p: "/api/auth/logout" },
+  { m: "POST", p: "/api/google/connect", b: { returnUrl: back } },
+  { m: "POST", p: "/api/auth/google", b: { returnUrl: "http://localhost:5174/", remember: false }, save: "s1", skipBody: true },
+  { m: "GET", p: (c) => `/api/google/callback?code=bueno&state=${state(c, "s1")}` },
+  { m: "GET", p: "/api/auth/status" },
+  { m: "GET", p: "/api/google/status" },
+  { m: "GET", p: "/api/calendarevents?from=2027-01-01&to=2027-01-31" },
+  { m: "POST", p: "/api/auth/login", b: { email: "a@b.com", password: "contraseña-larga-1" } },
+];

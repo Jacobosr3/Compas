@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { sql, ts } from "../lib/db.ts";
 import { B, json, noContent, readBody, text } from "../lib/http.ts";
 import { currentSession, dummyHash, type Env, hashPassword, rateLimit, signIn, signOut, verifyPassword } from "../lib/auth.ts";
-import { googleConfigured } from "../lib/config.ts";
+import { isConfigured as googleConfigured } from "../lib/google.ts";
 
 const MIN_PASSWORD = 10, MAX_PASSWORD = 128;
 
