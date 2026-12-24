@@ -1,9 +1,14 @@
 // Atajos del iPhone: apuntar movimientos sin abrir la app (token cmf_… en "Authorization: Bearer"). Respuestas en texto plano.
 import { type Context, Hono } from "hono";
 import { bearer, ExpensePrefix, rateLimit, resolveToken } from "../lib/auth.ts";
-import { text } from "../lib/http.ts";
+import { problem, text } from "../lib/http.ts";
 import * as f from "../lib/finance.ts";
+import { tryParseDate } from "../lib/finance.ts";
+import { today } from "../lib/time.ts";
 import * as hb from "../lib/habits.ts";
+import * as fit from "../lib/fitness.ts";
+import { QuickPrefix } from "../lib/auth.ts";
+import { fmtDate, fmtHm, localNow } from "../lib/time.ts";
 
 const UNAUTHORIZED = "Token del atajo no válido. Créalo en Perfil → Atajo de movimientos.";
 async function authorize(c: Context): Promise<number | null> {
@@ -129,4 +134,79 @@ export const quick = new Hono()
       if (e instanceof hb.ArgError) return text(e.message, 400);
       throw e;
     }
+  })
+  .post("/meal", async (c) => {
+    const u = await resolveToken(bearer(c), QuickPrefix);
+    if (u === null) {
+      const r = problem(401);
+      r.headers.set("www-authenticate", "Bearer");
+      return r;
+    }
+    const contentType = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    const len = Number(c.req.header("content-length") ?? "0");
+    if (len > 4 * 1024 * 1024) return text("La foto es demasiado grande: reduce su tamaño en el atajo (máx. 3 MB).", 413);
+    const body = new Uint8Array(await c.req.arrayBuffer());
+    if (body.length > 4 * 1024 * 1024) return text("La foto es demasiado grande: reduce su tamaño en el atajo (máx. 3 MB).", 413);
+    const note = q(c, "note"), date = q(c, "date"), time = q(c, "time");
+    if (body.length === 0 && (note === null || !note.trim())) return text("Envía la foto en el cuerpo de la petición.", 400);
+    const now = localNow();
+    let b64: string | null = null;
+    if (body.length) {
+      let bin = "";
+      for (let i = 0; i < body.length; i += 0x8000) bin += String.fromCharCode(...body.subarray(i, i + 0x8000));
+      b64 = btoa(bin);
+    }
+    try {
+      const meal = await fit.createMeal(u, {
+        date: date === null || !date.trim() ? fmtDate(now) : date, time: time === null || !time.trim() ? fmtHm(now) : time, mealType: null,
+        note, photoBase64: b64, photoContentType: body.length ? contentType : null, items: null,
+      });
+      return Response.json({ id: meal.id, date: meal.date, time: meal.time, status: meal.status });
+    } catch (e) {
+      if (e instanceof fit.ArgError) return text(e.message, 400);
+      throw e;
+    }
+  })
+  .post("/steps", async (c) => {
+    const u = await authorize(c);
+    if (u === null) return unauthorized();
+    let m: Map<string, string | null>;
+    try { m = await fields(c); } catch (e) { if (e instanceof BadJson) return text("El cuerpo no es un JSON válido.", 400); throw e; }
+    const raw = m.get("steps") ?? m.get("pasos") ?? null;
+    if (raw === null || !raw.trim()) return text("Faltan los pasos (campo «steps»).", 400);
+    const steps = parseSteps(raw);
+    if (steps === null) return text(`Pasos no válidos: «${raw}».`, 400);
+    let date = today();
+    const rawDate = m.get("date") ?? m.get("fecha") ?? null;
+    if (rawDate !== null && rawDate.trim()) {
+      const d = parseQuickDate(rawDate.trim());
+      if (!d) return text(`Fecha no válida: «${rawDate}». Usa yyyy-MM-dd.`, 400);
+      date = d;
+    }
+    try {
+      return text(await fit.setSteps(u, date, steps), 200);
+    } catch (e) {
+      if (e instanceof fit.ArgError) return text(e.message, 400);
+      throw e;
+    }
   });
+
+/** «8432», «8.432», «8,432», «8 432» o «8432,6» → 8432 / 8433. */
+export function parseSteps(raw: string): number | null {
+  const m = /\d[\d.,\s]*/.exec(raw);
+  if (!m) return null;
+  let s = m[0].trim().replace(/\s/g, "");
+  const last = Math.max(s.lastIndexOf("."), s.lastIndexOf(","));
+  if (last >= 0 && s.length - last - 1 !== 3) s = s.slice(0, last).replace(/[.,]/g, "") + "." + s.slice(last + 1);
+  else s = s.replace(/[.,]/g, "");
+  const v = Number(s);
+  return Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
+}
+function parseQuickDate(s: string): Date | null {
+  if (s.length >= 10) { const d = tryParseDate(s.slice(0, 10)); if (d) return d; }
+  const m = /^(\d{1,2})([\/-])(\d{1,2})\2(\d{2}|\d{4})$/.exec(s);
+  if (!m || (m[2] === "-" && m[4].length !== 4)) return null;
+  let y = Number(m[4]);
+  if (m[4].length === 2) y += y <= 49 ? 2000 : 1900;
+  return tryParseDate(`${String(y).padStart(4, "0")}-${m[3].padStart(2, "0")}-${m[1].padStart(2, "0")}`);
+}

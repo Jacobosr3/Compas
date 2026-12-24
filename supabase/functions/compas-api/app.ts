@@ -10,6 +10,7 @@ import { google, googlePublic } from "./routes/google.ts";
 import { finance } from "./routes/finance.ts";
 import { quick } from "./routes/quick.ts";
 import { goals, habits } from "./routes/habits.ts";
+import { activities, meals, profile, workouts } from "./routes/fitness.ts";
 
 export const app = new Hono<Env>();
 
@@ -41,6 +42,10 @@ app.route("/api/google", google);
 app.route("/api/finance", finance);
 app.route("/api/habits", habits);
 app.route("/api/goals", goals);
+app.route("/api/profile", profile);
+app.route("/api/meals", meals);
+app.route("/api/activities", activities);
+app.route("/api", workouts);
 
 app.notFound(() => problem(404));
 app.onError((e) => {

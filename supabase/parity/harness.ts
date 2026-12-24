@@ -42,7 +42,7 @@ function norm(v: unknown, key = ""): unknown {
   }
   if (typeof v === "string") {
     const m = DT.exec(v);
-    if (m) return /createdAt|updatedAt|lastUsedAt|lastLoginAt|generatedAt|syncedAt|connectedAt|analyzedAt|confirmedAt|sentAt/i.test(key) ? "<ts>" : m[1] + (m[2] ? m[2].slice(0, 3) : ":00");
+    if (m) return /createdAt|updatedAt|lastUsedAt|lastLoginAt|generatedAt|syncedAt|syncAt|connectedAt|analyzedAt|confirmedAt|sentAt/i.test(key) ? "<ts>" : m[1] + (m[2] ? m[2].slice(0, 3) : ":00");
   }
   if (typeof v === "number") return Math.round(v * 1e6) / 1e6;
   return v;
