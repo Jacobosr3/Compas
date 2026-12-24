@@ -165,7 +165,7 @@ export function FinancePage() {
       )}
       {tab === "presupuestos" && <BudgetsTab categories={cats} version={version} onChanged={changed} />}
       {tab === "recurrentes" && <RecurringTab accounts={accs} categories={cats} version={version} onChanged={changed} />}
-      {tab === "simular" && <SimulateTab hasData={(overview.data?.monthsOfData ?? 0) > 0} accounts={accs} />}
+      {tab === "simular" && <SimulateTab />}
       {tab === "importar" && <ImportTab accounts={accs} onImported={changed} />}
       {tab === "categorias" && <CategoriesTab categories={cats} onChanged={changed} />}
 
