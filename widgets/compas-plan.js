@@ -1,10 +1,13 @@
 // Scriptable · widget mediano (o grande, con más líneas): lo que toca ahora y lo siguiente del plan de hoy.
 const API = "https://jpzsefiwlaptsuddotvz.supabase.co/functions/v1/compas-api/api/quick/widget";
 const KEY = "compas.widget.token";
-// Al tocar el widget se abre Compás como app instalada (iOS 16.4 o posterior). Si en tu iPhone no funciona, mantén pulsado
-// el widget → Editar widget → Parameter: safari
+// Al tocar el widget se ejecuta el atajo «Abrir Compas» (app Atajos), que abre Compás como app instalada.
+// Para abrirlo en Safari: mantén pulsado el widget → Editar widget → Parameter: safari
 const HOST = "compas-jacobo.jacosanro.workers.dev";
-const openUrl = (path) => (args.widgetParameter === "safari" ? `https://${HOST}${path}` : `webapp://${HOST}${path}`);
+const openUrl = (path) =>
+  (args.widgetParameter ?? "").trim().toLowerCase() === "safari"
+    ? `https://${HOST}${path}`
+    : `shortcuts://run-shortcut?name=${encodeURIComponent("Abrir Compas")}`;
 
 async function token() {
   if (Keychain.contains(KEY)) return Keychain.get(KEY);
