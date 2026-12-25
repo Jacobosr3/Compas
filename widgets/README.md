@@ -5,6 +5,6 @@
 3. Instala Scriptable, crea un script por cada `.js` de esta carpeta y pega su contenido.
 4. Ejecútalo una vez dentro de la app y pega el token (se guarda en el Llavero).
 5. En la pantalla de inicio, añade un widget de Scriptable y elige el script
-   (pequeño para las kcal; grande para finanzas, o mediano para ver solo saldos).
+   (pequeño para las kcal y los macros; grande para finanzas, o mediano con saldos y el último movimiento).
 
 iOS decide cuándo refrescar los widgets: los scripts piden hacerlo cada 30 minutos como pronto.

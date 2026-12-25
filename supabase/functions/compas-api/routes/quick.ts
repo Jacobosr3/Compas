@@ -178,6 +178,8 @@ export const quick = new Hono()
     return Response.json({
       date: s.to, calories: eaten?.calories ?? 0, targetCalories: s.targets.targetCalories,
       proteinG: eaten?.proteinG ?? 0, proteinTargetG: s.targets.proteinTargetG,
+      carbsG: eaten?.carbsG ?? 0, carbsTargetG: s.targets.carbsTargetG,
+      fatG: eaten?.fatG ?? 0, fatTargetG: s.targets.fatTargetG,
     });
   })
   .get("/widget/finance", async (c) => {
@@ -190,6 +192,7 @@ export const quick = new Hono()
       recent: recent.map((t) => ({
         date: t.date, amountCents: t.amountCents, kind: t.kind,
         label: t.note || t.categoryName || (t.kind === "transfer" ? "Transferencia" : "Sin categoría"),
+        account: t.accountName, toAccount: t.transferAccountName ?? null, emoji: t.categoryEmoji ?? null, color: t.categoryColor ?? null,
       })),
     });
   })
