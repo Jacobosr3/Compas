@@ -245,8 +245,14 @@ export async function widgetPlan(uid: number) {
       select "Title", "StartTime" as "Start", "EndTime" as "End", null as "Color", null as "Status", false as "IsTask" from "CalendarEvents"
       where "UserId" = ${uid} and "StartTime" < ${ts(addDays(day, 1))} and "EndTime" > ${ts(day)} and not "IsAllDay"
       order by "StartTime", "Id"`;
+  // Recordatorios de Apple de hoy y atrasados (los que no tienen fecha no se mandan).
+  const reminders = await sql<{ Title: string; DueDate: Date; DueTime: string | null }[]>`
+    select "Title", "DueDate", "DueTime" from "AppleReminders"
+    where "UserId" = ${uid} and not "IsCompleted" and "DueDate" < ${ts(addDays(day, 1))}
+    order by "DueDate", "DueTime", "Title" limit 30`;
   return {
     date: fmtDate(day), planned: !!run,
+    reminders: reminders.map((r) => ({ title: r.Title.trim(), date: fmtDate(r.DueDate), time: r.DueTime })),
     items: rows.map((r) => ({
       title: r.Title.trim(), start: fmt(r.Start).slice(0, 16), end: fmt(r.End).slice(0, 16), kind: r.IsTask ? "task" : "event",
       color: r.Color, done: r.Status === "Completed",

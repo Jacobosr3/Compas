@@ -1,4 +1,4 @@
-// Scriptable · widget mediano (o grande, con más líneas): lo que toca ahora y lo siguiente del plan de hoy.
+// Scriptable · widget mediano (o grande, con más líneas): lo que toca ahora, lo siguiente del plan de hoy y los recordatorios.
 const API = "https://jpzsefiwlaptsuddotvz.supabase.co/functions/v1/compas-api/api/quick/widget";
 const KEY = "compas.widget.token";
 // Al tocar el widget se abre Compás en Safari. Para probar a abrirlo como app instalada (no es oficial de Apple y no va en
@@ -68,7 +68,7 @@ function background(from, to) {
   g.endPoint = new Point(1, 1);
   return g;
 }
-const GREEN = "#34d399", YELLOW = "#fbbf24", PURPLE = "#a78bfa";
+const GREEN = "#34d399", YELLOW = "#fbbf24", PURPLE = "#a78bfa", ORANGE = "#fb923c";
 const ROW = 27;
 const hm = (d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -179,7 +179,7 @@ function planRow(parent, item, first, last) {
   const time = row.addStack();
   time.size = new Size(32, ROW);
   time.centerAlignContent();
-  text(time, hm(item.start), Font.semiboldRoundedSystemFont(10.5), GREY);
+  text(time, item.when ?? hm(item.start), Font.semiboldRoundedSystemFont(10.5), GREY);
   time.addSpacer();
   const image = row.addImage(dot(item.color, first, last));
   image.imageSize = new Size(17, ROW);
@@ -187,10 +187,10 @@ function planRow(parent, item, first, last) {
   row.addSpacer(4);
   row.addSpacer();
   const length = row.addStack();
-  length.size = new Size(38, ROW);
+  length.size = new Size(item.kind === "reminder" ? 16 : 38, ROW);
   length.centerAlignContent();
   length.addSpacer();
-  text(length, duration(item.start, item.end), Font.mediumRoundedSystemFont(10), GREY);
+  text(length, item.kind === "reminder" ? "🔔" : duration(item.start, item.end), Font.mediumRoundedSystemFont(10), GREY);
 }
 
 let nextRefresh = Date.now() + 15 * 60 * 1000;
@@ -212,8 +212,16 @@ async function render(widget) {
   const left = open.filter((i) => i.end > now);
   const running = left.filter((i) => i.start <= now);
   const current = running.find((i) => i.kind === "task") ?? running[0];
-  const next = left.filter((i) => i !== current);
-  const upcoming = next.find((i) => i.start > now);
+  const blocks = left.filter((i) => i !== current);
+  const upcoming = blocks.find((i) => i.start > now);
+
+  // Recordatorios: los de hoy con hora van en su sitio de la lista; los atrasados y los que no tienen hora, detrás si caben.
+  const reminders = (isToday ? data.reminders ?? [] : []).map((x) => ({
+    title: x.title, kind: "reminder", color: ORANGE, start: local(`${x.date}T${x.time ?? "00:00"}`), today: x.date === data.date, time: x.time,
+  }));
+  const timed = reminders.filter((x) => x.today && x.time && x.start > now);
+  const loose = reminders.filter((x) => !timed.includes(x)).map((x) => ({ ...x, when: x.today && !x.time ? "Hoy" : "Antes" }));
+  const next = [...blocks, ...timed].sort((a, b) => a.start - b.start);
 
   let card;
   if (current) {
@@ -231,7 +239,7 @@ async function render(widget) {
       : { cap: "HOY", color: "#94a3b8", title: "Sin plan", progress: 0, mark: "–" };
   }
   // Pide refrescar justo cuando cambie lo de ahora.
-  if (card.until) nextRefresh = Math.min(nextRefresh, card.until.getTime() + 5000);
+  for (const d of [card.until, timed[0]?.start]) if (d) nextRefresh = Math.min(nextRefresh, d.getTime() + 5000);
 
   const body = widget.addStack();
   nowCard(body, card);
@@ -240,7 +248,9 @@ async function render(widget) {
   side.layoutVertically();
   side.setPadding(3, 0, 2, 5);
   const max = config.widgetFamily === "large" ? 10 : 4;
-  const shown = next.slice(0, max);
+  const shown = [...next, ...loose].slice(0, max);
+  const hidden = Math.max(0, next.length - max);
+  const looseHidden = loose.length - Math.max(0, shown.length - next.length);
   shown.forEach((item, i) => planRow(side, item, i === 0, i === shown.length - 1));
   if (!shown.length) {
     const empty = side.addStack();
@@ -255,10 +265,12 @@ async function render(widget) {
   let foot;
   if (stale) foot = "Sin conexión";
   else if (!isToday || !data.planned) foot = "Abre Compás para organizar el día";
-  else if (next.length > max) foot = `+${next.length - max} más · acabas a las ${hm(new Date(Math.max(...left.map((i) => i.end))))}`;
+  else if (hidden) foot = `+${hidden} más${left.length ? ` · acabas a las ${hm(new Date(Math.max(...left.map((i) => i.end))))}` : ""}`;
   else if (missed) foot = `${plural(missed, "tarea", "tareas")} sin completar de antes`;
   else if (!tasks && all.some((i) => i.kind === "task")) foot = "Tareas del día terminadas ✓";
   else foot = parts.length ? `${left.length === 1 ? "Queda" : "Quedan"} ${parts.join(" y ")}` : "";
+  // Los que no han cabido se avisan junto al resumen.
+  if (looseHidden > 0) foot = `${foot ? `${foot} · ` : ""}🔔 ${looseHidden} más`;
   if (foot) text(side, foot, Font.semiboldRoundedSystemFont(9.5), GREY);
 }
 
