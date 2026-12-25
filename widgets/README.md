@@ -9,5 +9,5 @@
 
 iOS decide cuándo refrescar los widgets: los scripts piden hacerlo cada 30 minutos como pronto.
 
-Al tocarlos se ejecuta el atajo «Abrir Compas» de la app Atajos, con la acción «Abrir app» → Compás o, si no sale en la
-lista, «Abrir URL» → `webapp://compas-jacobo.jacosanro.workers.dev`. Con `safari` en el parámetro del widget se abre en Safari.
+Al tocarlos se abre Compás en Safari, cada uno en su sección. Con `app` en el parámetro del widget se intenta abrir la app
+instalada (`webapp://`, no oficial de Apple).
