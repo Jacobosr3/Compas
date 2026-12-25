@@ -1,6 +1,6 @@
 // Planificador del día (port de PlannerService + HeuristicPlanningEngine de .NET).
 import { sql, ts } from "./db.ts";
-import { addDays, addMinutes, atTime, dateOnly, diffDays, fmtDate, localNow } from "./time.ts";
+import { addDays, addMinutes, atTime, dateOnly, diffDays, fmt, fmtDate, localNow } from "./time.ts";
 
 const WORKDAY_START_MIN = 8 * 60, BREAK_AFTER = 90, BREAK_DURATION = 15;
 const INT_MAX = 2147483647;
@@ -221,6 +221,37 @@ export async function getToday(uid: number) {
   const now = localNow(), today = dateOnly(now);
   const run = await latestRun(uid, today);
   return run ? runDto(uid, run) : generate(uid, today, now);
+}
+
+/**
+ * Plan de hoy para el widget del iPhone. Solo lee: si hoy aún no se ha organizado, no genera el plan y devuelve los eventos.
+ * Incluye lo ya hecho (done) para que el widget sepa cuándo empezó un hueco; los descansos y huecos no se mandan.
+ */
+export async function widgetPlan(uid: number) {
+  const day = dateOnly(localNow());
+  const run = await latestRun(uid, day);
+  type Row = { Title: string; Start: Date; End: Date; Color: string | null; Status: string | null; IsTask: boolean };
+  const rows = run
+    ? await sql<Row[]>`
+      select coalesce(w."Title", ce."Title") as "Title", e."Start", e."End", p."ColorHex" as "Color", w."Status", w."Id" is not null as "IsTask"
+      from "PlanEntries" e
+      left join "WorkItems" w on w."Id" = e."WorkItemId" and w."UserId" = ${uid}
+      left join "Projects" p on p."Id" = w."ProjectId" and p."UserId" = ${uid}
+      left join "CalendarEvents" ce on ce."Id" = e."CalendarEventId" and ce."UserId" = ${uid}
+      where e."PlanRunId" = ${run.Id} and e."Start" < ${ts(addDays(day, 1))} and (w."Id" is not null or ce."Id" is not null)
+        and coalesce(w."Status", '') <> 'Cancelled'
+      order by e."Start", e."Id"`
+    : await sql<Row[]>`
+      select "Title", "StartTime" as "Start", "EndTime" as "End", null as "Color", null as "Status", false as "IsTask" from "CalendarEvents"
+      where "UserId" = ${uid} and "StartTime" < ${ts(addDays(day, 1))} and "EndTime" > ${ts(day)} and not "IsAllDay"
+      order by "StartTime", "Id"`;
+  return {
+    date: fmtDate(day), planned: !!run,
+    items: rows.map((r) => ({
+      title: r.Title.trim(), start: fmt(r.Start).slice(0, 16), end: fmt(r.End).slice(0, 16), kind: r.IsTask ? "task" : "event",
+      color: r.Color, done: r.Status === "Completed",
+    })),
+  };
 }
 
 export function generateDay(uid: number, date: Date | null, minutes: number | null) {

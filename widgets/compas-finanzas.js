@@ -1,6 +1,10 @@
 // Scriptable · widget grande (o mediano): saldo, cuentas y últimos movimientos con su cuenta.
 const API = "https://jpzsefiwlaptsuddotvz.supabase.co/functions/v1/compas-api/api/quick/widget";
 const KEY = "compas.widget.token";
+// Al tocar el widget se abre Compás como app instalada (iOS 16.4 o posterior). Si en tu iPhone no funciona, mantén pulsado
+// el widget → Editar widget → Parameter: safari
+const HOST = "compas-jacobo.jacosanro.workers.dev";
+const openUrl = (path) => (args.widgetParameter === "safari" ? `https://${HOST}${path}` : `webapp://${HOST}${path}`);
 
 async function token() {
   if (Keychain.contains(KEY)) return Keychain.get(KEY);
@@ -157,6 +161,7 @@ try {
 } catch (e) {
   text(widget, e.message, Font.systemFont(12)).lineLimit = 4;
 }
+widget.url = openUrl("/finanzas");
 widget.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
 if (config.runsInWidget) Script.setWidget(widget);
 else await widget.presentLarge();

@@ -5,6 +5,7 @@ import { problem, text } from "../lib/http.ts";
 import * as f from "../lib/finance.ts";
 import { tryParseDate } from "../lib/finance.ts";
 import { today } from "../lib/time.ts";
+import { widgetPlan } from "../lib/planner.ts";
 import * as hb from "../lib/habits.ts";
 import * as fit from "../lib/fitness.ts";
 import { parseBody, ReminderArgError, type SyncItem, syncReminders } from "../lib/reminders.ts";
@@ -181,6 +182,10 @@ export const quick = new Hono()
       carbsG: eaten?.carbsG ?? 0, carbsTargetG: s.targets.carbsTargetG,
       fatG: eaten?.fatG ?? 0, fatTargetG: s.targets.fatTargetG,
     });
+  })
+  .get("/widget/plan", async (c) => {
+    const u = await resolveToken(bearer(c), WidgetPrefix);
+    return u === null ? unauthorized() : Response.json(await widgetPlan(u));
   })
   .get("/widget/finance", async (c) => {
     const u = await resolveToken(bearer(c), WidgetPrefix);
