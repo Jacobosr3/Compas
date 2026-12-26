@@ -36,7 +36,7 @@ async function load(path) {
     if (status === 200) {
       const data = JSON.parse(body);
       fm.writeString(file, body);
-      return { data, stale: false };
+      return { data, stale: false, at: new Date() };
     }
   } catch (e) {
     status = 0;
@@ -45,7 +45,7 @@ async function load(path) {
     Keychain.remove(KEY);
     throw new Error("Token no válido. Abre el script y pega otro.");
   }
-  if (fm.fileExists(file)) return { data: JSON.parse(fm.readString(file)), stale: true };
+  if (fm.fileExists(file)) return { data: JSON.parse(fm.readString(file)), stale: true, at: fm.modificationDate(file) };
   throw new Error(status ? `Error ${status}` : "Sin conexión");
 }
 
@@ -59,6 +59,12 @@ function text(parent, value, font, color = WHITE) {
 }
 const WHITE = new Color("#f8fafc");
 const GREY = new Color("#94a3b8");
+
+// Hora de los datos que se ven: la de la última actualización o, sin conexión (en rojo), la de los datos guardados.
+function updatedAt(parent, at, stale, size) {
+  const time = `${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")}`;
+  text(parent, `↻ ${time}`, Font.mediumRoundedSystemFont(size), stale ? new Color("#fb7185") : GREY);
+}
 
 function background(from, to) {
   const g = new LinearGradient();
@@ -121,15 +127,17 @@ function movement(parent, t, colors) {
 }
 
 async function render(widget) {
-  const { data, stale } = await load("finance");
+  const { data, stale, at } = await load("finance");
   const large = config.widgetFamily !== "medium";
   const total = data.accounts.reduce((n, a) => n + a.balanceCents, 0);
   const colors = new Map(data.accounts.map((a) => [a.name, a.color]));
 
   const header = widget.addStack();
   header.centerAlignContent();
-  text(header, "Saldo total", Font.semiboldRoundedSystemFont(12), GREY);
-  if (stale) text(header, "  sin conexión", Font.mediumRoundedSystemFont(10), RED);
+  const title = header.addStack();
+  title.layoutVertically();
+  text(title, "Saldo total", Font.semiboldRoundedSystemFont(12), GREY);
+  updatedAt(title, at, stale, 9);
   header.addSpacer();
   text(header, money(total), Font.boldRoundedSystemFont(large ? 24 : 20), total < 0 ? RED : WHITE);
   widget.addSpacer(large ? 8 : 6);

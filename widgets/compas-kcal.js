@@ -36,7 +36,7 @@ async function load(path) {
     if (status === 200) {
       const data = JSON.parse(body);
       fm.writeString(file, body);
-      return { data, stale: false };
+      return { data, stale: false, at: new Date() };
     }
   } catch (e) {
     status = 0;
@@ -45,7 +45,7 @@ async function load(path) {
     Keychain.remove(KEY);
     throw new Error("Token no válido. Abre el script y pega otro.");
   }
-  if (fm.fileExists(file)) return { data: JSON.parse(fm.readString(file)), stale: true };
+  if (fm.fileExists(file)) return { data: JSON.parse(fm.readString(file)), stale: true, at: fm.modificationDate(file) };
   throw new Error(status ? `Error ${status}` : "Sin conexión");
 }
 
@@ -59,6 +59,12 @@ function text(parent, value, font, color = WHITE) {
 }
 const WHITE = new Color("#f8fafc");
 const GREY = new Color("#94a3b8");
+
+// Hora de los datos que se ven: la de la última actualización o, sin conexión (en rojo), la de los datos guardados.
+function updatedAt(parent, at, stale, size) {
+  const time = `${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")}`;
+  text(parent, `↻ ${time}`, Font.mediumRoundedSystemFont(size), stale ? new Color("#fb7185") : GREY);
+}
 
 function background(from, to) {
   const g = new LinearGradient();
@@ -125,7 +131,7 @@ function macro(parent, name, eaten, target, color, side) {
 }
 
 async function render(widget) {
-  const { data, stale } = await load("kcal");
+  const { data, stale, at } = await load("kcal");
   // Caché de otro día: hoy todavía no hay nada que enseñar como consumido.
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
@@ -148,7 +154,11 @@ async function render(widget) {
   image.imageSize = new Size(46, 46);
 
   widget.addSpacer();
-  text(widget, stale ? "SIN CONEXIÓN" : "GRAMOS QUE FALTAN", Font.semiboldRoundedSystemFont(8), GREY);
+  const caption = widget.addStack();
+  caption.centerAlignContent();
+  text(caption, stale ? "SIN CONEXIÓN" : "GRAMOS QUE FALTAN", Font.semiboldRoundedSystemFont(8), GREY);
+  caption.addSpacer();
+  updatedAt(caption, at, stale, 8);
   widget.addSpacer(5);
   const row = widget.addStack();
   macro(row, "Proteína", today(data.proteinG), data.proteinTargetG, "#22d3ee", 39);

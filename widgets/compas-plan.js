@@ -36,7 +36,7 @@ async function load(path) {
     if (status === 200) {
       const data = JSON.parse(body);
       fm.writeString(file, body);
-      return { data, stale: false };
+      return { data, stale: false, at: new Date() };
     }
   } catch (e) {
     status = 0;
@@ -45,7 +45,7 @@ async function load(path) {
     Keychain.remove(KEY);
     throw new Error("Token no válido. Abre el script y pega otro.");
   }
-  if (fm.fileExists(file)) return { data: JSON.parse(fm.readString(file)), stale: true };
+  if (fm.fileExists(file)) return { data: JSON.parse(fm.readString(file)), stale: true, at: fm.modificationDate(file) };
   throw new Error(status ? `Error ${status}` : "Sin conexión");
 }
 
@@ -59,6 +59,12 @@ function text(parent, value, font, color = WHITE) {
 }
 const WHITE = new Color("#f8fafc");
 const GREY = new Color("#94a3b8");
+
+// Hora de los datos que se ven: la de la última actualización o, sin conexión (en rojo), la de los datos guardados.
+function updatedAt(parent, at, stale, size) {
+  const time = `${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")}`;
+  text(parent, `↻ ${time}`, Font.mediumRoundedSystemFont(size), stale ? new Color("#fb7185") : GREY);
+}
 
 function background(from, to) {
   const g = new LinearGradient();
@@ -196,7 +202,7 @@ function planRow(parent, item, first, last) {
 let nextRefresh = Date.now() + 15 * 60 * 1000;
 
 async function render(widget) {
-  const { data, stale } = await load("plan");
+  const { data, stale, at } = await load("plan");
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
   const isToday = data.date === `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -270,8 +276,16 @@ async function render(widget) {
   else if (!tasks && all.some((i) => i.kind === "task")) foot = "Tareas del día terminadas ✓";
   else foot = parts.length ? `${left.length === 1 ? "Queda" : "Quedan"} ${parts.join(" y ")}` : "";
   // Los que no han cabido se avisan junto al resumen.
-  if (looseHidden > 0) foot = `${foot ? `${foot} · ` : ""}🔔 ${looseHidden} más`;
-  if (foot) text(side, foot, Font.semiboldRoundedSystemFont(9.5), GREY);
+  if (looseHidden > 0) foot = `${foot ? `${foot} · ` : ""}🔔 +${looseHidden}`;
+  const bottom = side.addStack();
+  bottom.centerAlignContent();
+  if (foot) text(bottom, foot, Font.semiboldRoundedSystemFont(9.5), GREY);
+  bottom.addSpacer();
+  const clock = bottom.addStack();
+  clock.size = new Size(38, 12);
+  clock.centerAlignContent();
+  clock.addSpacer();
+  updatedAt(clock, at, stale, 9);
 }
 
 const widget = new ListWidget();
