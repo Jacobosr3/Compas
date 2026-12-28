@@ -1,5 +1,6 @@
 // Perfil, comidas, objetivos de nutrición, otros entrenamientos, pasos, sesiones de pesas y tokens
 // (port de ProfileService, MealService, ActivityService, WorkoutService y ApiTokenService de .NET).
+import { analyzeSoon } from "./mealRoutine.ts";
 import { Buffer } from "node:buffer";
 import { sql, ts, tsn } from "./db.ts";
 import { addDays, fmt, fmtDate, today } from "./time.ts";
@@ -495,6 +496,7 @@ export async function createMeal(uid: number, i: MealIn) {
   };
   if (manual) Object.assign(row, applyItems(manual), { Status: "Confirmed", ConfirmedAt: now });
   const [{ Id }] = await sql<{ Id: number }[]>`insert into "MealLogs" ${sql(row)} returning "Id"`;
+  if (!manual) analyzeSoon(uid);
   return mealDto((await getMeal(uid, Id))!);
 }
 
@@ -559,6 +561,7 @@ export async function updateMealNote(uid: number, id: number, i: { note: string 
   if (note.length === 0 && !m.HasPhoto) throw arg("Una comida sin foto necesita una descripción.");
   await sql`update "MealLogs" set ${sql({ Note: note.length === 0 ? null : note, ...(i.reanalyze ? resetAnalysis : {}), UpdatedAt: ts(new Date()) })}
     where "Id" = ${id}`;
+  if (i.reanalyze) analyzeSoon(uid);
   return mealDto((await getMeal(uid, id))!);
 }
 export async function reanalyzeMeal(uid: number, id: number) {
@@ -566,6 +569,7 @@ export async function reanalyzeMeal(uid: number, id: number) {
   if (!m) return null;
   if (!m.HasPhoto) throw arg("Sin foto no hay nada que analizar: edita los alimentos a mano.");
   await sql`update "MealLogs" set ${sql({ ...resetAnalysis, UpdatedAt: ts(new Date()) })} where "Id" = ${id}`;
+  analyzeSoon(uid);
   return mealDto((await getMeal(uid, id))!);
 }
 export const deleteMeal = (uid: number, id: number) => deleteOwned("MealLogs", uid, id);
