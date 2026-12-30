@@ -328,7 +328,7 @@ export async function setSteps(uid: number, date: Date, steps: number): Promise<
 }
 
 export async function stepsOverview(uid: number, days: number) {
-  days = Math.min(60, Math.max(1, days));
+  days = Math.min(366, Math.max(1, days));
   const t = today();
   const from = addDays(t, 1 - days);
   const rows = await sql<{ Date: Date; Steps: number; UpdatedAt: Date }[]>`select "Date", "Steps", "UpdatedAt" from "DailySteps"
