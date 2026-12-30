@@ -558,6 +558,7 @@ export async function listBudgets(uid: number, month: string | null) {
     return {
       id: b.Id, categoryId: b.CategoryId, categoryName: b.Name ?? "", categoryColor: b.Color ?? "#94a3b8", categoryEmoji: b.Emoji,
       monthlyLimitCents: b.MonthlyLimitCents, spentCents: spent(b.CategoryId, period.start, period.end), carryCents: carry,
+      isReset: reset !== null && reset.start.getTime() === period.start.getTime(),
       periodStart: D(period.start), periodEnd: D(addDays(period.end, -1)), periodFromPayday: fromPayday,
     };
   });
@@ -585,7 +586,19 @@ export async function upsertBudget(uid: number, categoryId: number, limit: numbe
 
 /** Pone a cero lo arrastrado de todos los presupuestos. Los gastos no se tocan y los del tramo actual siguen contando. */
 export async function resetBudgets(uid: number) {
-  await sql`update "FinanceBudgets" set "ResetAt" = ${ts(today())} where "UserId" = ${uid}`;
+  const { of } = await budgetPeriods(uid);
+  const t = today();
+  // Se guarda el reinicio de un tramo anterior para poder volver a él si este se deshace.
+  await sql`update "FinanceBudgets" set "PrevResetAt" = case when "ResetAt" >= ${ts(of(t).start)} then "PrevResetAt" else "ResetAt" end,
+    "ResetAt" = ${ts(t)} where "UserId" = ${uid}`;
+  return await listBudgets(uid, null);
+}
+
+/** Deshace el reinicio del tramo actual: se vuelve a contar lo que sobró o faltó en los anteriores. */
+export async function undoResetBudgets(uid: number) {
+  const { of } = await budgetPeriods(uid);
+  await sql`update "FinanceBudgets" set "ResetAt" = "PrevResetAt", "PrevResetAt" = null
+    where "UserId" = ${uid} and "ResetAt" >= ${ts(of(today()).start)}`;
   return await listBudgets(uid, null);
 }
 

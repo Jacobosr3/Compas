@@ -554,6 +554,8 @@ export interface FinanceBudgetDto {
   periodStart: string;
   periodEnd: string;
   periodFromPayday: boolean;
+  /** Se reinició en este tramo: no cuenta lo de los anteriores. */
+  isReset?: boolean;
 }
 
 export interface FinanceRecurringDto {

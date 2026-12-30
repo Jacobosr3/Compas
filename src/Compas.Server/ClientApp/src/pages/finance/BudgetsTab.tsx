@@ -21,6 +21,7 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
   const budgets = useApiData(() => financeApi.budgets(month), [month, version]);
   const [editing, setEditing] = useState<FinanceBudgetDto | "new" | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const undo = useSaver();
 
   const list = budgets.data ?? [];
   const avail = (b: FinanceBudgetDto) => b.monthlyLimitCents + b.carryCents;
@@ -28,6 +29,7 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
   const spent = list.reduce((s, b) => s + Math.min(b.spentCents, Math.max(avail(b), 0)), 0);
   const spentAll = list.reduce((s, b) => s + b.spentCents, 0);
   const carryAll = list.reduce((s, b) => s + b.carryCents, 0);
+  const isReset = list.some((b) => b.isReset);
   const hasCarry = list.some((b) => b.carryCents !== 0);
   const range = list[0]?.periodFromPayday ? `${fmtShortDate(list[0].periodStart)} – ${fmtShortDate(list[0].periodEnd)}` : null;
   const left = limit - spentAll;
@@ -66,11 +68,26 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
             {fmtEur(spentAll)} de {fmtEur(limit)} disponibles{carryAll !== 0 ? ` (${carryAll > 0 ? "+" : "−"}${fmtEur(Math.abs(carryAll))} arrastrados del tramo anterior)` : ""}
             {spent < spentAll ? `; ${fmtEur(spentAll - spent)} por encima en alguna categoría` : ""}. Lo que sobre o falte pasa al siguiente tramo.
           </p>
-          {month === current && (
-            <button className="btn-secondary fin-budget-reset" onClick={() => setConfirmReset(true)} disabled={!hasCarry}>
-              {hasCarry ? "↺ Reiniciar presupuestos" : "Sin nada arrastrado de meses anteriores"}
-            </button>
-          )}
+          {month === current &&
+            (isReset ? (
+              <button
+                className="btn-secondary fin-budget-reset"
+                disabled={undo.saving}
+                onClick={() =>
+                  undo.run(financeApi.undoResetBudgets, () => {
+                    budgets.reload();
+                    onChanged();
+                  })
+                }
+              >
+                ↩ Volver a contar meses anteriores
+              </button>
+            ) : (
+              <button className="btn-secondary fin-budget-reset" onClick={() => setConfirmReset(true)} disabled={!hasCarry}>
+                {hasCarry ? "↺ Reiniciar presupuestos" : "Sin nada arrastrado de meses anteriores"}
+              </button>
+            ))}
+          {undo.error && <p className="fin-hint neg">{undo.error}</p>}
         </section>
       )}
 
@@ -119,7 +136,7 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
       {confirmReset && (
         <ConfirmModal
           title="Reiniciar presupuestos"
-          message="Cada categoría vuelve a su límite normal, sin lo que te sobró o te pasaste en meses anteriores. Lo que ya has gastado en este tramo sigue contando y no se borra ningún gasto. No se puede deshacer."
+          message="Cada categoría vuelve a su límite normal, sin lo que te sobró o te pasaste en meses anteriores. Lo que ya has gastado en este tramo sigue contando y no se borra ningún gasto. Podrás deshacerlo durante este tramo con el mismo botón."
           confirmLabel="Reiniciar"
           onConfirm={async () => {
             await financeApi.resetBudgets();
