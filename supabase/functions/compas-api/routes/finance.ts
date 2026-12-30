@@ -105,6 +105,7 @@ export const finance = new Hono<Env>()
     const b = await readBody(c);
     return run(() => f.upsertBudget(uid(c), long0(b, "categoryId"), long0(b, "monthlyLimitCents")));
   })
+  .post("/budgets/reset", (c) => run(() => f.resetBudgets(uid(c))))
   .delete("/budgets/:id", (c) => { const id = idOf(c); return id === null ? notFound() : run(() => f.deleteBudget(uid(c), id), true); })
   .get("/shares", async (c) => json(await f.listShares(uid(c), queryBool(c, "all"), queryInt(c, "transactionId"))))
   .post("/shares/:id/paid", (c) => { const id = idOf(c); return id === null ? notFound() : run(() => f.markSharePaid(uid(c), id)); })

@@ -20,6 +20,7 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
   const [month, setMonth] = useState(current);
   const budgets = useApiData(() => financeApi.budgets(month), [month, version]);
   const [editing, setEditing] = useState<FinanceBudgetDto | "new" | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const list = budgets.data ?? [];
   const avail = (b: FinanceBudgetDto) => b.monthlyLimitCents + b.carryCents;
@@ -27,6 +28,7 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
   const spent = list.reduce((s, b) => s + Math.min(b.spentCents, Math.max(avail(b), 0)), 0);
   const spentAll = list.reduce((s, b) => s + b.spentCents, 0);
   const carryAll = list.reduce((s, b) => s + b.carryCents, 0);
+  const hasCarry = list.some((b) => b.carryCents !== 0);
   const range = list[0]?.periodFromPayday ? `${fmtShortDate(list[0].periodStart)} – ${fmtShortDate(list[0].periodEnd)}` : null;
   const left = limit - spentAll;
   const free = categories.filter((c) => c.kind === "expense" && !c.isArchived && !list.some((b) => b.categoryId === c.id));
@@ -64,6 +66,11 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
             {fmtEur(spentAll)} de {fmtEur(limit)} disponibles{carryAll !== 0 ? ` (${carryAll > 0 ? "+" : "−"}${fmtEur(Math.abs(carryAll))} arrastrados del tramo anterior)` : ""}
             {spent < spentAll ? `; ${fmtEur(spentAll - spent)} por encima en alguna categoría` : ""}. Lo que sobre o falte pasa al siguiente tramo.
           </p>
+          {month === current && (
+            <button className="btn-secondary fin-budget-reset" onClick={() => setConfirmReset(true)} disabled={!hasCarry}>
+              {hasCarry ? "↺ Reiniciar presupuestos" : "Sin nada arrastrado de meses anteriores"}
+            </button>
+          )}
         </section>
       )}
 
@@ -108,6 +115,20 @@ export function BudgetsTab({ categories, version, onChanged }: { categories: Fin
           );
         })}
       </ul>
+
+      {confirmReset && (
+        <ConfirmModal
+          title="Reiniciar presupuestos"
+          message="Cada categoría vuelve a su límite normal, sin lo que te sobró o te pasaste en meses anteriores. Lo que ya has gastado en este tramo sigue contando y no se borra ningún gasto. No se puede deshacer."
+          confirmLabel="Reiniciar"
+          onConfirm={async () => {
+            await financeApi.resetBudgets();
+            budgets.reload();
+            onChanged();
+          }}
+          onCancel={() => setConfirmReset(false)}
+        />
+      )}
 
       {editing && (
         <BudgetModal

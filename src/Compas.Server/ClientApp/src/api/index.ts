@@ -271,6 +271,7 @@ export const financeApi = {
   budgets: (month?: string) => api.get<FinanceBudgetDto[]>(`${F}/budgets${month ? "?month=" + month : ""}`),
   upsertBudget: (categoryId: number, monthlyLimitCents: number) =>
     api.put<FinanceBudgetDto>(`${F}/budgets`, { categoryId, monthlyLimitCents }),
+  resetBudgets: () => api.post<FinanceBudgetDto[]>(`${F}/budgets/reset`, {}),
   deleteBudget: (id: number) => api.delete<void>(`${F}/budgets/${id}`),
 
   recurrings: () => api.get<FinanceRecurringDto[]>(`${F}/recurrings`),

@@ -529,8 +529,8 @@ export async function listBudgets(uid: number, month: string | null) {
     const back = (t.getUTCFullYear() - Number(m[1])) * 12 + t.getUTCMonth() + 1 - Number(m[2]);
     for (let i = 0; i < back && i < 240; i++) period = of(addDays(period.start, -1));
   }
-  const budgets = await sql<{ Id: number; CategoryId: number; MonthlyLimitCents: number; CreatedAt: Date; Name: string | null; Color: string | null; Emoji: string | null }[]>`
-    select b."Id", b."CategoryId", b."MonthlyLimitCents", b."CreatedAt", c."Name", c."Color", c."Emoji"
+  const budgets = await sql<{ Id: number; CategoryId: number; MonthlyLimitCents: number; CreatedAt: Date; ResetAt: Date | null; Name: string | null; Color: string | null; Emoji: string | null }[]>`
+    select b."Id", b."CategoryId", b."MonthlyLimitCents", b."CreatedAt", b."ResetAt", c."Name", c."Color", c."Emoji"
     from "FinanceBudgets" b left join "FinanceCategories" c on c."Id" = b."CategoryId" where b."UserId" = ${uid} order by b."Id"`;
   if (budgets.length === 0) return [];
   const created = (b: { CreatedAt: Date }) => b.CreatedAt.getUTCFullYear() < 2000 ? t : new Date(Date.UTC(b.CreatedAt.getUTCFullYear(), b.CreatedAt.getUTCMonth(), b.CreatedAt.getUTCDate()));
@@ -546,7 +546,9 @@ export async function listBudgets(uid: number, month: string | null) {
     expenses.filter((x) => x.Cat === cat && x.Date >= s && x.Date < e).reduce((sum, x) => sum + Math.max(0, x.AmountCents - x.Others), 0);
   const list = budgets.map((b) => {
     let carry = 0;
-    let p = of(created(b));
+    // Si se reinició, solo se arrastra desde el tramo del reinicio; los tramos anteriores se siguen viendo como estaban.
+    const reset = b.ResetAt ? of(b.ResetAt) : null;
+    let p = reset && reset.start <= period.start ? reset : of(created(b));
     for (let g = 0; p.start < period.start && g < 240; g++) {
       carry += b.MonthlyLimitCents - spent(b.CategoryId, p.start, p.end);
       const next = of(p.end);
@@ -579,6 +581,12 @@ export async function upsertBudget(uid: number, categoryId: number, limit: numbe
       values (${uid}, ${categoryId}, ${limit}, ${ts(today())}) returning "Id"`;
   }
   return (await listBudgets(uid, null)).find((x) => x.id === id)!;
+}
+
+/** Pone a cero lo arrastrado de todos los presupuestos. Los gastos no se tocan y los del tramo actual siguen contando. */
+export async function resetBudgets(uid: number) {
+  await sql`update "FinanceBudgets" set "ResetAt" = ${ts(today())} where "UserId" = ${uid}`;
+  return await listBudgets(uid, null);
 }
 
 export async function deleteBudget(uid: number, id: number) {
