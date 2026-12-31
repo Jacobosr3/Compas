@@ -6,6 +6,7 @@ import type {
   FinanceAccountType,
   FinanceDebtDto,
   FinanceHoldingDto,
+  FinanceHoldingInput,
   FinanceHoldingKind,
   FinanceOverviewDto,
 } from "../../api/types";
@@ -106,12 +107,12 @@ export function WealthTab({
         </button>
       </div>
       {holdings.data && holdings.data.length === 0 && (
-        <Empty>Fondos, acciones, ETF o cripto: indica cuántas participaciones tienes y su precio, y lo sumamos a tu patrimonio.</Empty>
+        <Empty>Fondos, acciones, ETF, cripto o una cuenta remunerada: lo sumamos a tu patrimonio.</Empty>
       )}
       {holdings.data && holdings.data.length > 0 && (
         <>
           <p className="fin-hint fin-hint-top">
-            Rentabilidad total {totalCost > 0 ? fmtPct((totalGain / totalCost) * 100) : "—"} ({fmtSigned(totalGain, true)}). Los precios se actualizan a mano.
+            Rentabilidad total {totalCost > 0 ? fmtPct((totalGain / totalCost) * 100) : "—"} ({fmtSigned(totalGain, true)}). Los precios se actualizan a mano; los intereses de las cuentas remuneradas se suman solos.
           </p>
           <ul className="card fin-rows">
             {holdings.data.map((h) => (
@@ -122,7 +123,15 @@ export function WealthTab({
                       {h.name} {h.symbol && <span className="fin-tag">{h.symbol}</span>}
                     </span>
                     <span className="fin-row-meta">
-                      {HOLDING_LABEL[h.kind]} · {isMoneyHidden() ? MONEY_MASK : `${fmtNumber(h.quantity, 6)} × ${fmtNumber(h.unitPrice, 4)} €`} · precio del {fmtShortDate(h.priceUpdatedAt)}
+                      {h.kind === "savings" ? (
+                        <>
+                          Remunerada · {fmtNumber(h.annualRatePct ?? 0, 2)} % · {fmtSigned(h.monthlyInterestCents ?? 0)}/mes
+                        </>
+                      ) : (
+                        <>
+                          {HOLDING_LABEL[h.kind]} · {isMoneyHidden() ? MONEY_MASK : `${fmtNumber(h.quantity, 6)} × ${fmtNumber(h.unitPrice, 4)} €`} · precio del {fmtShortDate(h.priceUpdatedAt)}
+                        </>
+                      )}
                     </span>
                   </span>
                   <span className="fin-row-end">
@@ -284,8 +293,12 @@ function HoldingModal({ holding, onClose, onSaved }: { holding: FinanceHoldingDt
   const [quantity, setQuantity] = useState(holding ? String(holding.quantity).replace(".", ",") : "");
   const [price, setPrice] = useState(holding ? String(holding.unitPrice).replace(".", ",") : "");
   const [cost, setCost] = useState<number | null>(holding?.costBasisCents ?? null);
+  const savings = kind === "savings";
+  const [balance, setBalance] = useState<number | null>(holding?.kind === "savings" ? holding.valueCents : null);
+  const [rate, setRate] = useState(holding?.annualRatePct != null ? String(holding.annualRatePct).replace(".", ",") : "");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { saving, error, setError, run } = useSaver();
+  const tae = parseNumber(rate);
   const q = parseNumber(quantity);
   const p = parseNumber(price);
   const value = q != null && p != null ? Math.round(q * p * 100) : null;
@@ -293,9 +306,17 @@ function HoldingModal({ holding, onClose, onSaved }: { holding: FinanceHoldingDt
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return setError("Ponle un nombre.");
+    if (savings) {
+      if (balance == null || balance < 0) return setError("Pon el saldo que tienes ahora.");
+      if (tae == null || tae < 0 || tae > 50) return setError("La TAE no es válida. Por ejemplo: 2,75.");
+      return save({ name: name.trim(), kind, symbol: null, quantity: balance / 100, unitPrice: 1, costBasisCents: cost ?? balance, annualRatePct: tae });
+    }
     if (q == null || q < 0) return setError("La cantidad no es válida.");
     if (p == null || p < 0) return setError("El precio no es válido.");
-    const input = { name: name.trim(), kind, symbol: symbol.trim() || null, quantity: q, unitPrice: p, costBasisCents: cost ?? 0 };
+    save({ name: name.trim(), kind, symbol: symbol.trim() || null, quantity: q, unitPrice: p, costBasisCents: cost ?? 0 });
+  }
+
+  function save(input: FinanceHoldingInput) {
     run(() => (holding ? financeApi.updateHolding(holding.id, input) : financeApi.createHolding(input)), () => {
       onSaved();
       onClose();
@@ -310,10 +331,12 @@ function HoldingModal({ holding, onClose, onSaved }: { holding: FinanceHoldingDt
             <label htmlFor="h-name">Nombre</label>
             <input id="h-name" value={name} maxLength={100} autoFocus={!holding} onChange={(e) => setName(e.target.value)} />
           </div>
-          <div className="field">
-            <label htmlFor="h-symbol">Símbolo / ISIN</label>
-            <input id="h-symbol" value={symbol} maxLength={20} placeholder="Opcional" onChange={(e) => setSymbol(e.target.value)} />
-          </div>
+          {!savings && (
+            <div className="field">
+              <label htmlFor="h-symbol">Símbolo / ISIN</label>
+              <input id="h-symbol" value={symbol} maxLength={20} placeholder="Opcional" onChange={(e) => setSymbol(e.target.value)} />
+            </div>
+          )}
         </div>
         <div className="field">
           <label htmlFor="h-kind">Tipo</label>
@@ -325,22 +348,44 @@ function HoldingModal({ holding, onClose, onSaved }: { holding: FinanceHoldingDt
             ))}
           </select>
         </div>
-        <div className="field-row">
-          <div className="field">
-            <label htmlFor="h-q">Participaciones</label>
-            <input id="h-q" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-          </div>
-          <div className="field">
-            <label htmlFor="h-p">Precio actual (€)</label>
-            <input id="h-p" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
-          </div>
-        </div>
-        <MoneyField label="Total invertido" cents={cost} onChange={setCost} hint="Lo que pusiste en total; sirve para calcular la rentabilidad." />
-        {value != null && (
-          <p className="fin-hint">
-            Valor actual: <b>{fmtEur(value)}</b>
-            {cost ? ` · ${fmtSigned(value - cost)}` : ""}
-          </p>
+        {savings && (
+          <>
+            <div className="field-row">
+              <MoneyField label="Saldo actual" cents={balance} onChange={setBalance} />
+              <div className="field">
+                <label htmlFor="h-rate">TAE (%)</label>
+                <input id="h-rate" inputMode="decimal" value={rate} placeholder="2,75" onChange={(e) => setRate(e.target.value)} />
+              </div>
+            </div>
+            <MoneyField label="Dinero que has metido tú" cents={cost} onChange={setCost} hint="Sin contar intereses. Si lo dejas vacío, se toma el saldo actual." />
+            {balance != null && tae != null && tae >= 0 && tae <= 50 && (
+              <p className="fin-hint">
+                Ganarías unos <b>{fmtEur(Math.round(balance * (Math.pow(1 + tae / 100, 1 / 12) - 1)))}</b> al mes y{" "}
+                <b>{fmtEur(Math.round((balance * tae) / 100))}</b> al año, antes de impuestos.
+              </p>
+            )}
+          </>
+        )}
+        {!savings && (
+          <>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="h-q">Participaciones</label>
+                <input id="h-q" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="h-p">Precio actual (€)</label>
+                <input id="h-p" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+              </div>
+            </div>
+            <MoneyField label="Total invertido" cents={cost} onChange={setCost} hint="Lo que pusiste en total; sirve para calcular la rentabilidad." />
+            {value != null && (
+              <p className="fin-hint">
+                Valor actual: <b>{fmtEur(value)}</b>
+                {cost ? ` · ${fmtSigned(value - cost)}` : ""}
+              </p>
+            )}
+          </>
         )}
         <FormActions saving={saving} error={error} onCancel={onClose} onDelete={holding ? () => setConfirmDelete(true) : undefined} />
       </form>

@@ -447,7 +447,7 @@ export type FinanceAccountType = "cash" | "bank" | "savings" | "investment" | "o
 export type FinanceTxKind = "expense" | "income" | "transfer";
 export type FinanceCategoryKind = "expense" | "income";
 export type FinanceFrequency = "weekly" | "monthly" | "yearly";
-export type FinanceHoldingKind = "stock" | "fund" | "etf" | "crypto" | "other";
+export type FinanceHoldingKind = "stock" | "fund" | "etf" | "crypto" | "savings" | "other";
 
 export interface FinanceAccountDto {
   id: number;
@@ -645,6 +645,9 @@ export interface FinanceHoldingDto {
   valueCents: number;
   gainCents: number;
   priceUpdatedAt: string;
+  /** Solo en cuentas remuneradas (kind = savings). */
+  annualRatePct?: number | null;
+  monthlyInterestCents?: number | null;
 }
 export interface FinanceHoldingInput {
   name: string;
@@ -653,6 +656,7 @@ export interface FinanceHoldingInput {
   quantity: number;
   costBasisCents: number;
   unitPrice: number;
+  annualRatePct?: number | null;
 }
 
 export interface FinanceUpcomingDto {

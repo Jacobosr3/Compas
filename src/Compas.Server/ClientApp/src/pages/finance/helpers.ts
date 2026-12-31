@@ -20,6 +20,7 @@ export const HOLDING_KINDS: { value: FinanceHoldingKind; label: string }[] = [
   { value: "etf", label: "ETF" },
   { value: "stock", label: "Acción" },
   { value: "crypto", label: "Cripto" },
+  { value: "savings", label: "Cuenta remunerada" },
   { value: "other", label: "Otro" },
 ];
 export const HOLDING_LABEL = Object.fromEntries(HOLDING_KINDS.map((t) => [t.value, t.label])) as Record<string, string>;

@@ -55,7 +55,7 @@ const debtIn = (b: Body): f.DebtIn => {
 const holdingIn = (b: Body): f.HoldingIn => {
   B.need(b, "name", "kind");
   return { name: B.str(b, "name")!, kind: B.str(b, "kind")!, symbol: B.str(b, "symbol"), quantity: num0(b, "quantity"),
-    costBasisCents: long0(b, "costBasisCents"), unitPrice: num0(b, "unitPrice") };
+    costBasisCents: long0(b, "costBasisCents"), unitPrice: num0(b, "unitPrice"), annualRatePct: B.num(b, "annualRatePct") };
 };
 function idOf(c: Context) {
   const v = c.req.param("id") ?? "";

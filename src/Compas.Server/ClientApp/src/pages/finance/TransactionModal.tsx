@@ -219,7 +219,9 @@ function TxForm({
           <p className="fin-hint fin-hint-top">
             {holdings.data.length === 0
               ? "Aún no tienes inversiones. Añádela primero en Patrimonio → Inversiones."
-              : "Sale de la cuenta y compra participaciones al precio actual de la inversión: no cuenta como gasto y tu patrimonio no baja."}
+              : holdings.data.find((h) => h.id === holdingId)?.kind === "savings"
+                ? "Pasa de tu cuenta a la remunerada y empieza a generar intereses: no cuenta como gasto y tu patrimonio no baja."
+                : "Sale de la cuenta y compra participaciones al precio actual de la inversión: no cuenta como gasto y tu patrimonio no baja."}
           </p>
         )}
 

@@ -10,7 +10,7 @@ export const CategoryKinds = ["expense", "income"];
 export const RecurringKinds = ["expense", "income", "investment"];
 export const TransactionKinds = ["expense", "income", "transfer"];
 export const Frequencies = ["weekly", "monthly", "yearly"];
-export const HoldingKinds = ["stock", "fund", "etf", "crypto", "other"];
+export const HoldingKinds = ["stock", "fund", "etf", "crypto", "savings", "other"];
 const MaxCents = 100_000_000_000;
 
 /** Error de datos (ArgumentException en .NET): 400 con el mensaje. */
@@ -110,7 +110,7 @@ const one = (x: number) => (Math.round(x * 10) / 10).toString().replace(".", ","
 type Account = { Id: number; Name: string; Type: string; Currency: string; InitialBalanceCents: number; Color: string; IsArchived: boolean; SortOrder: number };
 type Flow = { AccountId: number; TransferAccountId: number | null; Kind: string; AmountCents: number; Date: Date };
 type Category = { Id: number; Name: string; Kind: string; Color: string; Emoji: string | null; IsArchived: boolean };
-type Holding = { Id: number; Name: string; Kind: string; Symbol: string | null; Quantity: number; CostBasisCents: number; UnitPrice: number; PriceUpdatedAt: Date };
+type Holding = { Id: number; Name: string; Kind: string; Symbol: string | null; Quantity: number; CostBasisCents: number; UnitPrice: number; AnnualRatePct: number | null; PriceUpdatedAt: Date };
 export type ShareIn = { name: string; amountCents: number };
 
 // ---------------- cuentas ----------------
@@ -320,7 +320,16 @@ function contribute(h: Holding, cents: number) {
   h.CostBasisCents += cents;
   return units;
 }
-const holdingCols = sql`"Id", "Name", "Kind", "Symbol", "Quantity", "CostBasisCents", "UnitPrice", "PriceUpdatedAt"`;
+const holdingCols = sql`"Id", "Name", "Kind", "Symbol", "Quantity", "CostBasisCents", "UnitPrice", "PriceUpdatedAt", "AnnualRatePct"`;
+/**
+ * Cuenta remunerada: cada participación vale 1 € al apuntar el saldo y crece a diario según la TAE, así las aportaciones
+ * posteriores solo generan intereses desde que entran. El precio crecido no se guarda: se calcula al leer.
+ */
+const withInterest = (h: Holding): Holding => {
+  if (h.Kind !== "savings" || !h.AnnualRatePct) return h;
+  const days = Math.max(0, Math.floor(daysBetween(today(), h.PriceUpdatedAt)));
+  return { ...h, UnitPrice: round(h.UnitPrice * Math.pow(1 + h.AnnualRatePct / 100, days / 365), 10) };
+};
 const saveHoldingAmounts = (tx: typeof sql, h: Holding) =>
   tx`update "FinanceHoldings" set "Quantity" = ${h.Quantity}, "CostBasisCents" = ${h.CostBasisCents} where "Id" = ${h.Id}`;
 
@@ -329,8 +338,9 @@ async function createContribution(uid: number, i: TxIn) {
   const date = parseDate(i.date, "date");
   if (!(await accountExists(uid, i.accountId))) throw arg("La cuenta no existe.");
   if (i.holdingId === null) throw arg("Elige la inversión a la que aportar.");
-  const [h] = await sql<Holding[]>`select ${holdingCols} from "FinanceHoldings" where "UserId" = ${uid} and "Id" = ${i.holdingId}`;
-  if (!h) throw arg("La inversión no existe.");
+  const [stored] = await sql<Holding[]>`select ${holdingCols} from "FinanceHoldings" where "UserId" = ${uid} and "Id" = ${i.holdingId}`;
+  if (!stored) throw arg("La inversión no existe.");
+  const h = withInterest(stored);
   const units = contribute(h, i.amountCents);
   const note = optional(i.note, 300) ?? `Aportación a ${h.Name}`;
   const id = await sql.begin(async (tx) => {
@@ -406,7 +416,11 @@ export async function deleteTransaction(uid: number, id: number) {
   if (!t) return false;
   await sql.begin(async (tx) => {
     if (t.HoldingId !== null && t.HoldingUnits !== null) {
-      await tx`update "FinanceHoldings" set "Quantity" = greatest(0, "Quantity" - ${t.HoldingUnits}), "CostBasisCents" = greatest(0, "CostBasisCents" - ${t.AmountCents})
+      let units = t.HoldingUnits;
+      const [h] = await tx<Holding[]>`select ${holdingCols} from "FinanceHoldings" where "Id" = ${t.HoldingId}`;
+      // En una cuenta remunerada el precio vuelve a 1 al cambiar saldo o TAE: las participaciones de antes valen otra cosa.
+      if (h?.Kind === "savings") units = Math.max(units, round(t.AmountCents / 100 / withInterest(h).UnitPrice, 10));
+      await tx`update "FinanceHoldings" set "Quantity" = greatest(0, "Quantity" - ${units}), "CostBasisCents" = greatest(0, "CostBasisCents" - ${t.AmountCents})
                where "Id" = ${t.HoldingId}`;
     }
     await tx`delete from "FinanceTransactions" where "Id" = ${id}`;
@@ -692,7 +706,7 @@ export async function materializeRecurring(uid: number, t: Date): Promise<number
   const shares = await sql<{ RecurringId: number; Name: string; AmountCents: number }[]>`
     select "RecurringId", "Name", "AmountCents" from "FinanceRecurringShares" where "RecurringId" = any(${ids}::int[]) order by "Id"`;
   const holdingIds = [...new Set(due.map((r) => r.HoldingId).filter((x): x is number => x !== null))];
-  const holdings = new Map((holdingIds.length ? await sql<Holding[]>`select ${holdingCols} from "FinanceHoldings" where "Id" = any(${holdingIds}::int[])` : []).map((h) => [h.Id, h]));
+  const holdings = new Map((holdingIds.length ? await sql<Holding[]>`select ${holdingCols} from "FinanceHoldings" where "Id" = any(${holdingIds}::int[])` : []).map((h) => [h.Id, withInterest(h)]));
   const touched = new Set<number>();
   try {
     return await sql.begin(async (tx) => {
@@ -823,13 +837,18 @@ const holdingDto = (h: Holding) => {
   return {
     id: h.Id, name: h.Name, kind: h.Kind, symbol: h.Symbol, quantity: h.Quantity, costBasisCents: h.CostBasisCents, unitPrice: h.UnitPrice,
     valueCents: value, gainCents: value - h.CostBasisCents, priceUpdatedAt: D(h.PriceUpdatedAt),
+    annualRatePct: h.AnnualRatePct,
+    monthlyInterestCents: h.Kind === "savings" ? round(value * (Math.pow(1 + (h.AnnualRatePct ?? 0) / 100, 1 / 12) - 1)) : null,
   };
 };
-const allHoldings = (uid: number) => sql<Holding[]>`select ${holdingCols} from "FinanceHoldings" where "UserId" = ${uid} order by "Id"`;
+const allHoldings = async (uid: number) =>
+  (await sql<Holding[]>`select ${holdingCols} from "FinanceHoldings" where "UserId" = ${uid} order by "Id"`).map(withInterest);
 export async function listHoldings(uid: number) {
   return (await allHoldings(uid)).map(holdingDto).map((h, i) => ({ h, i })).sort((a, b) => b.h.valueCents - a.h.valueCents || a.i - b.i).map((x) => x.h);
 }
-export type HoldingIn = { name: string; kind: string; symbol: string | null; quantity: number; costBasisCents: number; unitPrice: number };
+export type HoldingIn = { name: string; kind: string; symbol: string | null; quantity: number; costBasisCents: number; unitPrice: number;
+  /** Solo en cuentas remuneradas (kind = savings), donde quantity es el saldo en euros. */
+  annualRatePct: number | null };
 export async function saveHolding(uid: number, id: number | null, i: HoldingIn) {
   const name = required(i.name, "name", 100);
   const kind = oneOf(i.kind, HoldingKinds, "kind");
@@ -841,15 +860,28 @@ export async function saveHolding(uid: number, id: number | null, i: HoldingIn) 
     [h] = await sql<Holding[]>`select ${holdingCols} from "FinanceHoldings" where "UserId" = ${uid} and "Id" = ${id}`;
     if (!h) throw notFoundErr();
   }
+  const rate = kind === "savings" ? i.annualRatePct : null;
+  if (kind === "savings") {
+    if (rate === null || !(rate >= 0 && rate <= 50)) throw arg("La TAE debe estar entre 0 y 50 %.");
+    // Si no cambian ni el saldo ni la TAE (p. ej. solo el nombre), los intereses siguen contando desde donde estaban.
+    const now = h && withInterest(h);
+    if (h && now && h.Kind === "savings" && h.AnnualRatePct === rate && holdingValue(now) === round(i.quantity * 100)) {
+      i = { ...i, quantity: h.Quantity, unitPrice: h.UnitPrice };
+    } else {
+      i = { ...i, unitPrice: 1 };
+      h = h && { ...h, UnitPrice: -1 };
+    }
+  }
   const priceChanged = !h || h.UnitPrice !== i.unitPrice;
+  const priceDate = ts(kind === "savings" ? today() : new Date());
   const symbol = optional(i.symbol, 20)?.toUpperCase() ?? null;
   const [saved] = h
     ? await sql<Holding[]>`update "FinanceHoldings" set "Name" = ${name}, "Kind" = ${kind}, "Symbol" = ${symbol}, "Quantity" = ${i.quantity},
-        "CostBasisCents" = ${i.costBasisCents}, "UnitPrice" = ${i.unitPrice} ${priceChanged ? sql`, "PriceUpdatedAt" = ${ts(new Date())}` : sql``}
+        "CostBasisCents" = ${i.costBasisCents}, "UnitPrice" = ${i.unitPrice}, "AnnualRatePct" = ${rate} ${priceChanged ? sql`, "PriceUpdatedAt" = ${priceDate}` : sql``}
         where "Id" = ${h.Id} returning ${holdingCols}`
-    : await sql<Holding[]>`insert into "FinanceHoldings" ("UserId", "Name", "Kind", "Symbol", "Quantity", "CostBasisCents", "UnitPrice", "PriceUpdatedAt")
-        values (${uid}, ${name}, ${kind}, ${symbol}, ${i.quantity}, ${i.costBasisCents}, ${i.unitPrice}, ${ts(new Date())}) returning ${holdingCols}`;
-  return holdingDto(saved);
+    : await sql<Holding[]>`insert into "FinanceHoldings" ("UserId", "Name", "Kind", "Symbol", "Quantity", "CostBasisCents", "UnitPrice", "PriceUpdatedAt", "AnnualRatePct")
+        values (${uid}, ${name}, ${kind}, ${symbol}, ${i.quantity}, ${i.costBasisCents}, ${i.unitPrice}, ${priceDate}, ${rate}) returning ${holdingCols}`;
+  return holdingDto(withInterest(saved));
 }
 export async function deleteHolding(uid: number, id: number) {
   return (await sql`delete from "FinanceHoldings" where "UserId" = ${uid} and "Id" = ${id} returning 1`).length > 0;
